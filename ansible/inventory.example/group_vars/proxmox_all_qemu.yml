@@ -1,0 +1,3 @@
+---
+# Copy to homelab-private/inventory/group_vars/proxmox_all_qemu.yml.
+bootstrap_disable_cloud_init: true

@@ -25,8 +25,9 @@ variable "pbs_server" {
 }
 
 variable "pbs_datastore" {
-  description = "PBS datastore name created by Ansible."
+  description = "PBS datastore name created by Ansible (pbs_datastore_name)."
   type        = string
+  default     = "main"
 
   validation {
     condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{2,}$", var.pbs_datastore))

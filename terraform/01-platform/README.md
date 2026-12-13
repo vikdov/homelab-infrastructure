@@ -35,7 +35,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_dns_servers"></a> [dns\_servers](#input\_dns\_servers) | List of DNS servers for all created guests | `list(string)` | <pre>[<br/>  "10.10.10.2",<br/>  "1.1.1.1",<br/>  "9.9.9.9"<br/>]</pre> | no |
+| <a name="input_dns_servers"></a> [dns\_servers](#input\_dns\_servers) | DNS servers for all guests. The first entry is the 'net' guest (Pi-hole); override it if you remove or re-address that guest. | `list(string)` | <pre>[<br/>  "10.10.10.2",<br/>  "1.1.1.1",<br/>  "9.9.9.9"<br/>]</pre> | no |
 | <a name="input_file_datastore"></a> [file\_datastore](#input\_file\_datastore) | Proxmox datastore for imported images, LXC templates and cloud-init snippets | `string` | `"local"` | no |
 | <a name="input_lxc_templates"></a> [lxc\_templates](#input\_lxc\_templates) | LXC template archives available to platform containers. | <pre>map(object({<br/>    description        = optional(string)<br/>    download_url       = string<br/>    file_name          = optional(string)<br/>    checksum           = optional(string)<br/>    checksum_algorithm = optional(string, "sha512")<br/>  }))</pre> | <pre>{<br/>  "debian13": {<br/>    "checksum": "4c0c27ca6ceab5ef0b84db57825a00f26157ef1854bafe97297813e1cbe8ecb8cc9c453cab6b3b0efe1ba193a50c47ece1e41d950e411b8730b835b71e9e754b",<br/>    "description": "Debian 13 LXC template",<br/>    "download_url": "http://download.proxmox.com/images/system/debian-13-standard_13.6-1_amd64.tar.zst"<br/>  }<br/>}</pre> | no |
 | <a name="input_node_name"></a> [node\_name](#input\_node\_name) | Proxmox node name | `string` | `"pve"` | no |

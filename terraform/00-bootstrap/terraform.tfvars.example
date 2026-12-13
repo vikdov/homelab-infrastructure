@@ -1,0 +1,12 @@
+# Copy to homelab-private/terraform/00-bootstrap/terraform.tfvars
+# No secrets here: those go in bootstrap.sops.env.
+
+# Optional
+# host_time_zone   = "Europe/London"
+# host_dns_servers = ["<PIHOLE_IP>", "1.1.1.1", "9.9.9.9"]
+
+# Optional trusted certificate (see terraform/docs/acme-setup.md)
+# acme_enabled = true
+# acme_domain  = "myhomelab.duckdns.org"
+# acme_tos_url = "<meta.termsOfService from the ACME directory>"
+# acme_directory = "https://acme-staging-v02.api.letsencrypt.org/directory"

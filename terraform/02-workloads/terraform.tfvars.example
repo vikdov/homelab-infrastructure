@@ -1,0 +1,202 @@
+# Copy to homelab-private/terraform/02-workloads/terraform.tfvars and edit.
+# Remove the guests you do not want.
+
+lan_cidr   = "<LAN_CIDR>"             # e.g. "192.168.1.0/24"
+mgmt_cidrs = ["<WORKSTATION_IP>/32"]  # who may SSH to guests
+
+global_ssh_keys = ["<SSH_PUBLIC_KEY>"]
+
+ansible_vars_dir = "../../../homelab-private/inventory/host_vars"
+
+# Roll out in two steps: apply, review in the PVE UI, then set true
+firewall_activate          = false
+host_firewall_input_policy = "ACCEPT"
+
+lxc_guests = {
+  net = {
+    vmid      = 100
+    pool_id   = "core"
+    cores     = 1
+    memory_mb = 384
+    disk_gb   = 4
+    networks = [
+      { bridge = "vmbr0", ip = "<NET_LAN_IP>/24", gateway = "<LAN_GATEWAY>" }, # LAN (default route)
+      { bridge = "infra", ip = "10.10.10.2/24" }
+    ]
+    tags = ["dns", "vpn"]
+  }
+  edge = {
+    vmid      = 101
+    pool_id   = "core"
+    cores     = 1
+    memory_mb = 384
+    disk_gb   = 4
+    networks = [
+      { bridge = "vmbr0", ip = "<EDGE_LAN_IP>/24", gateway = "<LAN_GATEWAY>" },
+      { bridge = "dmz", ip = "10.10.20.2/24" }
+    ]
+    tags = ["ingress"]
+  }
+  mon = {
+    vmid      = 110
+    pool_id   = "core"
+    cores     = 2
+    memory_mb = 2048
+    swap_mb   = 512
+    disk_gb   = 30
+    networks = [
+      { bridge = "infra", ip = "10.10.10.10/24", gateway = "10.10.10.1" }
+    ]
+    nesting = true
+    tags    = ["observability"]
+  }
+  pbs = {
+    vmid      = 111
+    pool_id   = "core"
+    cores     = 1
+    memory_mb = 1024
+    disk_gb   = 50
+    networks = [
+      { bridge = "infra", ip = "10.10.10.11/24", gateway = "10.10.10.1" }
+    ]
+    tags    = ["backup"]
+    nesting = true
+  }
+  web = {
+    vmid      = 201
+    pool_id   = "apps"
+    cores     = 1
+    memory_mb = 256
+    swap_mb   = 128
+    disk_gb   = 4
+    networks = [
+      { bridge = "apps", ip = "10.10.30.20/24", gateway = "10.10.30.1" }
+    ]
+    tags = ["web", "nginx"]
+  }
+}
+
+vm_guests = {
+  identity = {
+    vmid      = 120
+    pool_id   = "core"
+    cores     = 1
+    memory_mb = 1536
+    disk_gb   = 20
+    networks = [
+      { bridge = "infra", ip = "10.10.10.20/24", gateway = "10.10.10.1" }
+    ]
+    tags = ["identity"]
+  }
+  apps = {
+    vmid      = 200
+    pool_id   = "apps"
+    cores     = 4
+    memory_mb = 5120
+    disk_gb   = 150
+    networks = [
+      { bridge = "apps", ip = "10.10.30.10/24", gateway = "10.10.30.1" }
+    ]
+    tags    = ["apps"]
+    started = true
+    on_boot = true
+  }
+  "k3s-cp1" = {
+    vmid      = 301
+    pool_id   = "k3s"
+    cores     = 2
+    memory_mb = 3072
+    disk_gb   = 30
+    networks = [
+      { bridge = "k8s", ip = "10.10.40.11/24", gateway = "10.10.40.1" }
+    ]
+    tags    = ["k3s", "server"]
+    started = false
+    on_boot = false
+  }
+  "k3s-w1" = {
+    vmid      = 302
+    pool_id   = "k3s"
+    cores     = 2
+    memory_mb = 2048
+    disk_gb   = 30
+    networks = [
+      { bridge = "k8s", ip = "10.10.40.21/24", gateway = "10.10.40.1" }
+    ]
+    tags    = ["k3s", "agent"]
+    started = false
+    on_boot = false
+  }
+  "k3s-w2" = {
+    vmid      = 303
+    pool_id   = "k3s"
+    cores     = 2
+    memory_mb = 2048
+    disk_gb   = 30
+    networks = [
+      { bridge = "k8s", ip = "10.10.40.22/24", gateway = "10.10.40.1" }
+    ]
+    tags    = ["k3s", "agent"]
+    started = false
+    on_boot = false
+    # scratch-* (400+): add entries here or via tfvars, pool_id = "lab", bridge = "lab".
+  }
+}
+
+# Inbound rules per guest. Keys must match your guest names.
+guest_firewall_rules = {
+  net = [
+    { comment = "dns udp", proto = "udp", dport = "53", from = ["all", "100.64.0.0/10"] },
+    { comment = "dns tcp", proto = "tcp", dport = "53", from = ["all", "100.64.0.0/10"] },
+    { comment = "pihole services (dns, web, dhcp)", proto = "tcp", dport = "53,80,443,67", from = ["mgmt"] },
+  ]
+
+  edge = [
+    # Traefik. "net" = tailnet clients, who arrive SNATed by the subnet router.
+    { comment = "traefik http/https", proto = "tcp", dport = "80,443", from = ["lan", "net"] },
+    { comment = "traefik+cloudflared metrics", proto = "tcp", dport = "8082,20241", from = ["mon"] },
+  ]
+
+  mon = [
+    { comment = "grafana + gatus via edge", proto = "tcp", dport = "3000,8080", from = ["edge", "mgmt"] },
+    { comment = "prometheus + alertmanager ui", proto = "tcp", dport = "9090,9093", from = ["mgmt"] },
+    { comment = "loki push (alloy)", proto = "tcp", dport = "3100", from = ["internal"] },
+  ]
+
+  pbs = [
+    # The PVE host connects as the infra gateway, which is part of "mgmt".
+    { comment = "pbs api/ui + pve backups", proto = "tcp", dport = "8007", from = ["mgmt"] },
+  ]
+
+  web = [
+    { comment = "http from edge", proto = "tcp", dport = "8080", from = ["edge"] },
+  ]
+
+  identity = [
+    # Adjust to your compose port mappings (vaultwarden, authelia).
+    { comment = "vaultwarden + authelia via edge", proto = "tcp", dport = "8080,9091", from = ["edge"] },
+  ]
+
+  apps = [
+    # Adjust to your compose port mappings (nextcloud, immich).
+    { comment = "nextcloud + immich via edge", proto = "tcp", dport = "2283,8080", from = ["edge"] },
+  ]
+
+  "k3s-cp1" = [
+    { comment = "k8s api", proto = "tcp", dport = "6443", from = ["vnet:k8s", "mgmt"] },
+    { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
+    { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
+  ]
+
+  "k3s-w1" = [
+    { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
+    { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
+    { comment = "nodeports via edge", proto = "tcp", dport = "30000:32767", from = ["edge"] },
+  ]
+
+  "k3s-w2" = [
+    { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
+    { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
+    { comment = "nodeports via edge", proto = "tcp", dport = "30000:32767", from = ["edge"] },
+  ]
+}

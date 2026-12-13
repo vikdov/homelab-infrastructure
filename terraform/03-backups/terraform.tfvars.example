@@ -1,0 +1,10 @@
+# Copy to homelab-private/terraform/03-backups/terraform.tfvars
+# Secrets go in env.sops.env: TF_VAR_pbs_token_secret, TF_VAR_pbs_encryption_key
+
+# On the PBS guest: proxmox-backup-manager cert info
+pbs_fingerprint = "<AA:BB:...>"
+
+# Optional
+# pbs_datastore   = "main"
+# pbs_namespace   = "<NAMESPACE>"
+# backup_schedule = "02:30"

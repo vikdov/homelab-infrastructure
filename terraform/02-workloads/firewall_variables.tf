@@ -25,7 +25,6 @@
 variable "lan_cidr" {
   description = "Subnet for the physical home network (vmbr0) allowed to reach internal services and proxies."
   type        = string
-  default     = "192.168.1.0/24"
 
   validation {
     condition     = can(cidrnetmask(var.lan_cidr))
@@ -42,7 +41,6 @@ variable "mgmt_cidrs" {
     (see output.ansible_site_vars).
   EOT
   type        = list(string)
-  default     = ["192.168.1.0/24"]
 
   validation {
     condition = length(var.mgmt_cidrs) > 0 && alltrue([
@@ -87,13 +85,13 @@ variable "host_firewall_input_policy" {
 
 variable "ansible_vars_dir" {
   description = <<-EOT
-    If set (e.g. "../ansible-bootstrap/inventory/host_vars"), Terraform writes
-    <dir>/<vm name>/firewall.generated.yml containing bootstrap_firewall_extra_rules
-    for every VM, derived from guest_firewall_rules. One source of truth for
-    both firewall layers. Null disables generation.
+    Ansible host_vars directory. Terraform writes
+    <dir>/<vm name>/firewall.generated.yml containing bootstrap_firewall_extra_rules,
+    derived from the firewall rules. Relative paths are resolved from the
+    directory Terraform runs in (terraform/02-workloads). Null disables generation.
   EOT
   type        = string
-  default     = "../../ansible/inventory/host_vars"
+  default     = null
 }
 
 variable "guest_firewall_rules" {
@@ -113,58 +111,5 @@ variable "guest_firewall_rules" {
       ])
     ])
     error_message = "Every rule needs proto tcp|udp|icmp and a non-empty from list."
-  }
-
-  default = {
-    net = [
-      { comment = "dns udp", proto = "udp", dport = "53", from = ["all"] },
-      { comment = "dns tcp", proto = "tcp", dport = "53", from = ["all"] },
-      { comment = "pihole services (dns, web, dhcp)", proto = "tcp", dport = "53,80,443,67", from = ["mgmt"] },
-    ]
-
-    edge = [
-      # Traefik. "net" = tailnet clients, who arrive SNATed by the subnet router.
-      { comment = "traefik http/https", proto = "tcp", dport = "80,443", from = ["lan", "net"] },
-      { comment = "traefik+cloudflared metrics", proto = "tcp", dport = "8082,20241", from = ["mon"] },
-    ]
-
-    mon = [
-      { comment = "grafana + gatus via edge", proto = "tcp", dport = "3000,8080", from = ["edge", "mgmt"] },
-      { comment = "prometheus + alertmanager ui", proto = "tcp", dport = "9090,9093", from = ["mgmt"] },
-      { comment = "loki push (alloy)", proto = "tcp", dport = "3100", from = ["internal"] },
-    ]
-
-    pbs = [
-      # The PVE host connects as the infra gateway, which is part of "mgmt".
-      { comment = "pbs api/ui + pve backups", proto = "tcp", dport = "8007", from = ["mgmt"] },
-    ]
-
-    identity = [
-      # Adjust to your compose port mappings (vaultwarden, authelia).
-      { comment = "vaultwarden + authelia via edge", proto = "tcp", dport = "8080,9091", from = ["edge"] },
-    ]
-
-    apps = [
-      # Adjust to your compose port mappings (nextcloud, immich).
-      { comment = "nextcloud + immich via edge", proto = "tcp", dport = "2283,8080", from = ["edge"] },
-    ]
-
-    "k3s-cp1" = [
-      { comment = "k8s api", proto = "tcp", dport = "6443", from = ["vnet:k8s", "mgmt"] },
-      { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
-      { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
-    ]
-
-    "k3s-w1" = [
-      { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
-      { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
-      { comment = "nodeports via edge", proto = "tcp", dport = "30000:32767", from = ["edge"] },
-    ]
-
-    "k3s-w2" = [
-      { comment = "kubelet", proto = "tcp", dport = "10250", from = ["vnet:k8s"] },
-      { comment = "flannel vxlan", proto = "udp", dport = "8472", from = ["vnet:k8s"] },
-      { comment = "nodeports via edge", proto = "tcp", dport = "30000:32767", from = ["edge"] },
-    ]
   }
 }
