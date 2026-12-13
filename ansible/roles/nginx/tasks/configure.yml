@@ -1,0 +1,113 @@
+---
+- name: Ensure configuration directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ nginx_conf_dir }}", mode: "0755" }
+    - { path: "{{ nginx_conf_dir }}/conf.d", mode: "0755" }
+    - path: "{{ nginx_htpasswd_dir }}"
+      mode: "0750"
+      group: "{{ nginx_group }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# No `validate:` here: it would test the new nginx.conf against the old conf.d/
+# and could block valid changes. service.yml tests the complete result.
+- name: Deploy nginx.conf
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ nginx_conf_dir }}/nginx.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Reload nginx
+
+- name: Remove stock default sites
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ nginx_conf_dir }}/conf.d/default.conf"
+    - "{{ nginx_conf_dir }}/sites-enabled/default"
+  when: nginx_remove_default_site | bool
+  notify: Reload nginx
+
+- name: Deploy catch-all default server
+  ansible.builtin.template:
+    src: default-server.conf.j2
+    dest: "{{ nginx_conf_dir }}/conf.d/00-default.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_default_server | bool
+  notify: Reload nginx
+
+- name: Remove catch-all default server
+  ansible.builtin.file:
+    path: "{{ nginx_conf_dir }}/conf.d/00-default.conf"
+    state: absent
+  when: not (nginx_default_server | bool)
+  notify: Reload nginx
+
+- name: Deploy upstreams
+  ansible.builtin.template:
+    src: upstreams.conf.j2
+    dest: "{{ nginx_conf_dir }}/conf.d/01-upstreams.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_upstreams | length > 0
+  notify: Reload nginx
+
+- name: Remove upstreams file
+  ansible.builtin.file:
+    path: "{{ nginx_conf_dir }}/conf.d/01-upstreams.conf"
+    state: absent
+  when: nginx_upstreams | length == 0
+  notify: Reload nginx
+
+- name: Deploy stub_status endpoint
+  ansible.builtin.template:
+    src: status.conf.j2
+    dest: "{{ nginx_conf_dir }}/conf.d/02-status.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_status_enabled | bool
+  notify: Reload nginx
+
+- name: Remove stub_status endpoint
+  ansible.builtin.file:
+    path: "{{ nginx_conf_dir }}/conf.d/02-status.conf"
+    state: absent
+  when: not (nginx_status_enabled | bool)
+  notify: Reload nginx
+
+- name: Deploy htpasswd files
+  ansible.builtin.copy:
+    dest: "{{ nginx_htpasswd_dir }}/{{ item.name }}"
+    content: "{{ item.content | trim }}\n"
+    owner: root
+    group: "{{ nginx_group }}"
+    mode: "0640"
+  loop: "{{ nginx_htpasswd_files }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.state | default('present')) == 'present'
+  no_log: "{{ nginx_no_log }}"
+  notify: Reload nginx
+
+- name: Remove htpasswd files marked absent
+  ansible.builtin.file:
+    path: "{{ nginx_htpasswd_dir }}/{{ item.name }}"
+    state: absent
+  loop: "{{ nginx_htpasswd_files }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.state | default('present')) == 'absent'
+  notify: Reload nginx

@@ -1,0 +1,87 @@
+---
+- name: Set SELinux booleans
+  ansible.posix.seboolean:
+    name: "{{ item }}"
+    state: true
+    persistent: true
+  loop: "{{ nginx_selinux_booleans }}"
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - (ansible_facts['selinux']['status'] | default('disabled')) == 'enabled'
+
+# Fails the play BEFORE handlers run, so a broken config is never reloaded.
+- name: Validate full nginx configuration
+  ansible.builtin.command: "{{ nginx_binary }} -t"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Manage nginx systemd restart policy
+  when:
+    - nginx_manage_service | bool
+    - ansible_facts['service_mgr'] == 'systemd'
+  block:
+    - name: Ensure drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: nginx_systemd_restart_on_failure | bool
+
+    - name: Deploy systemd restart drop-in
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nginx.service.d/restart.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible
+          [Unit]
+          StartLimitIntervalSec=300
+          StartLimitBurst=30
+
+          [Service]
+          Restart=on-failure
+          RestartSec=5s
+      register: __nginx_dropin
+      when: nginx_systemd_restart_on_failure | bool
+
+    - name: Remove systemd restart drop-in
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d/restart.conf
+        state: absent
+      register: __nginx_dropin_removed
+      when: not (nginx_systemd_restart_on_failure | bool)
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: (__nginx_dropin is changed) or (__nginx_dropin_removed is changed) # noqa: no-handler
+
+- name: Enable and start nginx
+  ansible.builtin.service:
+    name: nginx
+    enabled: "{{ nginx_service_enabled }}"
+    state: "{{ nginx_service_state }}"
+  when: nginx_manage_service | bool
+
+- name: Check for a reload left over from a failed run
+  ansible.builtin.stat:
+    path: "{{ nginx_conf_dir }}/.reload_pending"
+  register: __nginx_pending
+
+- name: Schedule the pending reload
+  ansible.builtin.debug:
+    msg: Reloading after an earlier failed run.
+  changed_when: true
+  when: __nginx_pending.stat.exists
+  notify: Reload nginx
+
+- name: Apply restarts and reloads now
+  ansible.builtin.meta: flush_handlers
+
+- name: Clear the pending reload marker
+  ansible.builtin.file:
+    path: "{{ nginx_conf_dir }}/.reload_pending"
+    state: absent

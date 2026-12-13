@@ -1,0 +1,130 @@
+#jinja2: lstrip_blocks: True
+# {{ ansible_managed }}
+{% set tls = item.ssl | default({}) %}
+{% set tls_on = tls.certificate is defined %}
+{% set redirect = tls_on and (tls.redirect | default(true)) %}
+{% set names = item.server_name | default([item.name]) %}
+{% set addr = (nginx_listen_address ~ ':') if nginx_listen_address else '' %}
+{% set v6 = nginx_ipv6_enabled and not nginx_listen_address %}
+{% set dflt = ' default_server' if item.default_server | default(false) else '' %}
+{% set https_suffix = '' if nginx_https_port | int == 443 else ':' ~ nginx_https_port %}
+{% set headers = item.security_headers | default(nginx_security_headers) %}
+{% if redirect %}
+server {
+    listen {{ addr }}{{ nginx_http_port }}{{ dflt }};
+{% if v6 %}
+    listen [::]:{{ nginx_http_port }}{{ dflt }};
+{% endif %}
+    server_name {{ names | join(' ') }};
+
+{% if tls.acme_webroot is defined %}
+    location ^~ /.well-known/acme-challenge/ {
+        root {{ tls.acme_webroot }};
+        default_type text/plain;
+    }
+
+{% endif %}
+    location / {
+        return 301 https://$host{{ https_suffix }}$request_uri;
+    }
+}
+
+{% endif %}
+server {
+{% if tls_on %}
+    listen {{ addr }}{{ nginx_https_port }} ssl{{ dflt }};
+{% if v6 %}
+    listen [::]:{{ nginx_https_port }} ssl{{ dflt }};
+{% endif %}
+    http2 on;
+{% endif %}
+{% if not redirect %}
+    listen {{ addr }}{{ nginx_http_port }}{{ dflt }};
+{% if v6 %}
+    listen [::]:{{ nginx_http_port }}{{ dflt }};
+{% endif %}
+{% endif %}
+    server_name {{ names | join(' ') }};
+{% if tls_on %}
+
+    ssl_certificate {{ tls.certificate }};
+    ssl_certificate_key {{ tls.certificate_key }};
+{% if tls.trusted_certificate is defined %}
+    ssl_trusted_certificate {{ tls.trusted_certificate }};
+    ssl_stapling on;
+    ssl_stapling_verify on;
+{% endif %}
+{% endif %}
+{% if item.root is defined %}
+
+    root {{ item.root }};
+{% endif %}
+{% if item.index is defined %}
+    index {{ item.index }};
+{% endif %}
+{% if item.client_max_body_size is defined %}
+    client_max_body_size {{ item.client_max_body_size }};
+{% endif %}
+{% if item.access_log is defined %}
+    access_log {{ item.access_log }};
+{% endif %}
+{% if item.error_log is defined %}
+    error_log {{ item.error_log }};
+{% endif %}
+
+{% for name, value in headers.items() %}
+    add_header {{ name }} "{{ value }}" always;
+{% endfor %}
+{% if tls_on and (tls.hsts | default(nginx_hsts_enabled)) %}
+    add_header Strict-Transport-Security "max-age={{ nginx_hsts_max_age }}{{ '; includeSubDomains' if nginx_hsts_include_subdomains else '' }}" always;
+{% endif %}
+{% for line in item.extra_directives | default([]) %}
+    {{ line }}
+{% endfor %}
+{% for loc in item.locations | default([{'path': '/', 'try_files': '$uri $uri/ =404'}]) %}
+
+    location {{ (loc.modifier ~ ' ') if loc.modifier | default('') else '' }}{{ loc.path }} {
+{% if loc.auth_basic is defined %}
+        auth_basic "{{ loc.auth_basic }}";
+        auth_basic_user_file {{ loc.auth_basic_user_file }};
+{% endif %}
+{% for rule in loc.allow | default([]) %}
+        allow {{ rule }};
+{% endfor %}
+{% for rule in loc.deny | default([]) %}
+        deny {{ rule }};
+{% endfor %}
+{% if loc.root is defined %}
+        root {{ loc.root }};
+{% endif %}
+{% if loc.alias is defined %}
+        alias {{ loc.alias }};
+{% endif %}
+{% if loc.try_files is defined %}
+        try_files {{ loc.try_files }};
+{% endif %}
+{% if loc.return is defined %}
+        return {{ loc.return }};
+{% endif %}
+{% if loc.proxy_pass is defined %}
+        proxy_pass {{ loc.proxy_pass }};
+        proxy_http_version 1.1;
+{% for header in nginx_proxy_set_headers %}
+        proxy_set_header {{ header }};
+{% endfor %}
+{% if loc.websocket | default(false) %}
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+{% else %}
+        proxy_set_header Connection "";
+{% endif %}
+{% if loc.proxy_read_timeout is defined %}
+        proxy_read_timeout {{ loc.proxy_read_timeout }};
+{% endif %}
+{% endif %}
+{% for line in loc.directives | default([]) %}
+        {{ line }}
+{% endfor %}
+    }
+{% endfor %}
+}

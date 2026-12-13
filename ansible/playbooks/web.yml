@@ -1,0 +1,31 @@
+---
+- name: Configure Nginx web server
+  hosts: tag_web
+  become: true
+  pre_tasks:
+    # `delete: true` below would wipe the live site if the source were empty.
+    - name: Check that the site source is not empty
+      ansible.builtin.assert:
+        that: (playbook_dir ~ '/../files/site/index.html') is file
+        fail_msg: files/site/index.html is missing, refusing to sync.
+
+    - name: Create document root
+      ansible.builtin.file:
+        path: "/var/www/{{ edge_domain }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy static site
+      ansible.posix.synchronize:
+        src: "{{ playbook_dir }}/../files/site/"
+        dest: "/var/www/{{ edge_domain }}/"
+        delete: true
+        owner: false
+        group: false
+        perms: false
+        rsync_opts: ["--chmod=D755,F644"]
+
+  roles:
+    - role: nginx

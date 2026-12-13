@@ -1,0 +1,82 @@
+---
+# ---------------------------------------------------------------- nginx.org repo
+- name: Configure nginx.org repository (Debian family)
+  when:
+    - nginx_install_method == 'official'
+    - ansible_facts['os_family'] == 'Debian'
+  block:
+    - name: Install repository prerequisites
+      ansible.builtin.apt:
+        name: [ca-certificates, python3-debian]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      register: __nginx_prereq
+      until: __nginx_prereq is succeeded
+      retries: 3
+      delay: 5
+
+    - name: Add nginx.org apt source
+      ansible.builtin.deb822_repository:
+        name: nginx
+        types: [deb]
+        uris: >-
+          {{ 'https://nginx.org/packages/'
+          ~ ('mainline/' if nginx_official_channel == 'mainline' else '')
+          ~ (ansible_facts['distribution'] | lower) }}
+        suites: ["{{ ansible_facts['distribution_release'] }}"]
+        components: [nginx]
+        signed_by: https://nginx.org/keys/nginx_signing.key
+        state: present
+        enabled: true
+      register: __nginx_apt_repo
+
+    - name: Prefer nginx.org packages over distribution packages
+      ansible.builtin.copy:
+        dest: /etc/apt/preferences.d/99nginx
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Package: *
+          Pin: origin nginx.org
+          Pin-Priority: 900
+
+    - name: Refresh apt cache after repository change
+      ansible.builtin.apt:
+        update_cache: true
+      when: __nginx_apt_repo is changed # noqa: no-handler
+
+- name: Configure nginx.org repository (RedHat family)
+  ansible.builtin.yum_repository:
+    name: nginx
+    description: nginx.org {{ nginx_official_channel }} repository
+    baseurl: >-
+      {{ 'https://nginx.org/packages/'
+      ~ ('mainline/' if nginx_official_channel == 'mainline' else '')
+      ~ 'rhel/' ~ ansible_facts['distribution_major_version'] ~ '/$basearch/' }}
+    gpgcheck: true
+    gpgkey: https://nginx.org/keys/nginx_signing.key
+    module_hotfixes: true
+    enabled: true
+  when:
+    - nginx_install_method == 'official'
+    - ansible_facts['os_family'] == 'RedHat'
+
+# ---------------------------------------------------------------- packages
+- name: Refresh apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+  changed_when: false
+
+- name: Install nginx packages
+  ansible.builtin.package:
+    name: "{{ nginx_packages + nginx_extra_packages }}"
+    state: "{{ nginx_package_state }}"
+  register: __nginx_pkg
+  until: __nginx_pkg is succeeded
+  retries: 3
+  delay: 5
+  notify: Restart nginx

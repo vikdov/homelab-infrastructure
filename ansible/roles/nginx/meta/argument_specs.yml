@@ -1,0 +1,102 @@
+---
+argument_specs:
+  main:
+    short_description: Install, harden and configure nginx
+    options:
+      nginx_install_method:
+        {
+          type: str,
+          default: distro,
+          choices: [distro, official],
+          description: Package source.,
+        }
+      nginx_official_channel:
+        {
+          type: str,
+          default: stable,
+          choices: [stable, mainline],
+          description: nginx.org channel (official only).,
+        }
+      nginx_package_state:
+        { type: str, default: present, choices: [present, latest] }
+      nginx_packages: { type: list, elements: str, default: [nginx] }
+      nginx_extra_packages: { type: list, elements: str, default: [] }
+      nginx_manage_service: { type: bool, default: true }
+      nginx_service_enabled: { type: bool, default: true }
+      nginx_service_state:
+        { type: str, default: started, choices: [started, stopped] }
+      nginx_systemd_restart_on_failure: { type: bool, default: true }
+      nginx_conf_dir: { type: path, default: /etc/nginx }
+      nginx_log_dir: { type: path, default: /var/log/nginx }
+      nginx_pid_file: { type: path, default: /run/nginx.pid }
+      nginx_binary: { type: path, default: /usr/sbin/nginx }
+      nginx_user: { type: str }
+      nginx_group: { type: str }
+      nginx_worker_processes: { type: raw, default: auto }
+      nginx_worker_rlimit_nofile: { type: raw, default: 65535 }
+      nginx_worker_connections: { type: int, default: 4096 }
+      nginx_multi_accept: { type: bool, default: false }
+      nginx_error_log: { type: str, default: /var/log/nginx/error.log }
+      nginx_error_log_level:
+        {
+          type: str,
+          default: warn,
+          choices: [debug, info, notice, warn, error, crit, alert, emerg],
+        }
+      nginx_load_modules: { type: list, elements: str, default: [] }
+      nginx_main_extra: { type: list, elements: str, default: [] }
+      nginx_events_extra: { type: list, elements: str, default: [] }
+      nginx_server_tokens: { type: bool, default: false }
+      nginx_keepalive_timeout: { type: int, default: 65 }
+      nginx_keepalive_requests: { type: int, default: 1000 }
+      nginx_client_max_body_size: { type: str, default: 1m }
+      nginx_client_body_timeout: { type: str, default: 15s }
+      nginx_client_header_timeout: { type: str, default: 15s }
+      nginx_send_timeout: { type: str, default: 30s }
+      nginx_server_names_hash_bucket_size: { type: int, default: 64 }
+      nginx_types_hash_max_size: { type: int, default: 2048 }
+      nginx_resolver: { type: list, elements: str, default: [] }
+      nginx_log_formats: { type: list, elements: dict }
+      nginx_access_log: { type: str, default: /var/log/nginx/access.log main }
+      nginx_gzip_enabled: { type: bool, default: true }
+      nginx_gzip_comp_level: { type: int, default: 5 }
+      nginx_gzip_min_length: { type: int, default: 256 }
+      nginx_gzip_types: { type: list, elements: str }
+      nginx_limit_req_status: { type: int, default: 429 }
+      nginx_limit_req_zones: { type: list, elements: dict, default: [] }
+      nginx_limit_conn_zones: { type: list, elements: dict, default: [] }
+      nginx_http_extra: { type: list, elements: str, default: [] }
+      nginx_ssl_protocols:
+        { type: list, elements: str, default: [TLSv1.2, TLSv1.3] }
+      nginx_ssl_ciphers: { type: str }
+      nginx_ssl_session_cache_size: { type: str, default: 10m }
+      nginx_ssl_session_timeout: { type: str, default: 1d }
+      nginx_hsts_enabled: { type: bool, default: true }
+      nginx_hsts_max_age: { type: int, default: 63072000 }
+      nginx_hsts_include_subdomains: { type: bool, default: false }
+      nginx_http_port: { type: int, default: 80 }
+      nginx_https_port: { type: int, default: 443 }
+      nginx_listen_address: { type: str, default: "" }
+      nginx_ipv6_enabled: { type: bool }
+      nginx_default_server: { type: bool, default: true }
+      nginx_default_server_ssl: { type: bool, default: false }
+      nginx_remove_default_site: { type: bool, default: true }
+      nginx_purge_unmanaged_confd: { type: bool, default: false }
+      nginx_security_headers: { type: dict }
+      nginx_proxy_set_headers: { type: list, elements: str }
+      nginx_real_ip_from: { type: list, elements: str, default: [] }
+      nginx_real_ip_header: { type: str, default: X-Forwarded-For }
+      nginx_real_ip_recursive: { type: bool, default: true }
+      nginx_absolute_redirect: { type: bool, default: true }
+      nginx_forwarded_proto_variable: { type: str }
+      nginx_upstreams: { type: list, elements: dict, default: [] }
+      nginx_vhosts: { type: list, elements: dict, default: [] }
+      nginx_htpasswd_dir: { type: path, default: /etc/nginx/htpasswd }
+      nginx_htpasswd_files: { type: list, elements: dict, default: [] }
+      nginx_status_enabled: { type: bool, default: false }
+      nginx_status_listen: { type: str, default: "127.0.0.1:8080" }
+      nginx_status_path: { type: str, default: /nginx_status }
+      nginx_status_allow:
+        { type: list, elements: str, default: ["127.0.0.1", "::1"] }
+      nginx_selinux_booleans: { type: list, elements: str, default: [] }
+      nginx_no_log: { type: bool, default: true }

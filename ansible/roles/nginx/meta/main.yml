@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  role_name: nginx
+  author: vikdov
+  description: >-
+    Install, harden and configure nginx (distro or nginx.org packages)
+    with vhosts, upstreams and TLS defaults.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: EL
+      versions: ["9"]
+  galaxy_tags: [nginx, web, proxy, tls, reverseproxy]
+dependencies: []

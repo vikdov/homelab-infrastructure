@@ -1,0 +1,19 @@
+#jinja2: lstrip_blocks: True
+# {{ ansible_managed }}
+server {
+    listen {{ nginx_status_listen }};
+    server_name localhost;
+    access_log off;
+
+    location = {{ nginx_status_path }} {
+        stub_status;
+{% for ip in nginx_status_allow %}
+        allow {{ ip }};
+{% endfor %}
+        deny all;
+    }
+
+    location / {
+        return 404;
+    }
+}

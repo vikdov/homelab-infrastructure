@@ -1,22 +1,35 @@
-# Environment & Secrets
+# Secrets and keys
 .env
+.env.*
 *.env
-**/.env/
-.venv/
+!.env.example
 .vault_pass*
 .vault-pass*
+*.sops.yml
+*.sops.yaml
+*.sops.json
+*.pem
+*.key
+keys.txt
+*_ed25519
+*_rsa
 
-# Python & Caches
+# Python and caches
 **/__pycache__/
 *.pyc
 **/.cache/
+.venv/
 
-# Terraform
+# Terraform (.terraform.lock.hcl is committed on purpose)
 **/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
 *.tfvars.json
+*.tfplan
+tfplan
+crash.log
+crash.*.log
 *_override.tf
 *_override.tf.json
 .terraformrc
@@ -29,8 +42,9 @@ terraform.rc
 *.retry
 **/vault.yml
 *.vault.yml
-**/firewall.generated.yml
-ansible/invenotry/glroup_vars/all/globals.yml
-ansible/inventory/host_vars/edge/main.yml
-ansible/inventory/host_vars/identity/main.yml
-ansible/inventory/host_vars/apps/main.yml
+*.generated.yml
+# real inventory lives in the private repo
+/ansible/inventory/
+# downloaded binaries
+/ansible/roles/gatus/files/gatus-*
+ansible/files/

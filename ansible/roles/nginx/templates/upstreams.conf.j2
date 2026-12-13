@@ -1,0 +1,16 @@
+#jinja2: lstrip_blocks: True
+# {{ ansible_managed }}
+{% for up in nginx_upstreams %}
+upstream {{ up.name }} {
+{% if up.method is defined %}
+    {{ up.method }};
+{% endif %}
+{% for server in up.servers %}
+    server {{ server }};
+{% endfor %}
+{% if up.keepalive is defined %}
+    keepalive {{ up.keepalive }};
+{% endif %}
+}
+
+{% endfor %}

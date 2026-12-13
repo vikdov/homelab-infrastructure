@@ -1,0 +1,46 @@
+---
+- name: Deploy virtual hosts
+  ansible.builtin.template:
+    src: vhost.conf.j2
+    dest: "{{ nginx_conf_dir }}/conf.d/{{ item.name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ nginx_vhosts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.state | default('present')) == 'present'
+  notify: Reload nginx
+
+- name: Remove virtual hosts marked absent
+  ansible.builtin.file:
+    path: "{{ nginx_conf_dir }}/conf.d/{{ item.name }}.conf"
+    state: absent
+  loop: "{{ nginx_vhosts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (item.state | default('present')) == 'absent'
+  notify: Reload nginx
+
+- name: Purge unmanaged conf.d files
+  when: nginx_purge_unmanaged_confd | bool
+  block:
+    - name: Find existing conf.d files
+      ansible.builtin.find:
+        paths: "{{ nginx_conf_dir }}/conf.d"
+        patterns: "*.conf"
+      register: __nginx_confd
+
+    - name: Build list of managed conf.d files
+      ansible.builtin.set_fact:
+        __nginx_managed_confd: >-
+          {{ (['00-default', '01-upstreams', '02-status'] + (nginx_vhosts | map(attribute='name') | list))
+             | map('regex_replace', '^', nginx_conf_dir ~ '/conf.d/')
+             | map('regex_replace', '$', '.conf') | list }}
+
+    - name: Remove unmanaged conf.d files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ __nginx_confd.files | map(attribute='path') | difference(__nginx_managed_confd) | list }}"
+      notify: Reload nginx
