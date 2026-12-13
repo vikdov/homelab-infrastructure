@@ -1,0 +1,184 @@
+---
+# =============================================================================
+# Installation
+# =============================================================================
+# distro   = package from the OS repositories
+# official = package from nginx.org (stable or mainline channel)
+nginx_install_method: distro
+nginx_official_channel: stable # stable | mainline (official only)
+nginx_package_state: present # present | latest
+nginx_packages:
+  - nginx
+nginx_extra_packages: [] # e.g. [nginx-module-geoip] (official) or [libnginx-mod-http-geoip2] (Debian)
+
+# =============================================================================
+# Service management
+# =============================================================================
+# Keep true on VMs and LXC containers with systemd/init so Ansible starts,
+# enables, and reloads nginx automatically. Set to false only when building
+# OCI/Docker images or golden templates where no init system is running.
+nginx_manage_service: true
+nginx_service_enabled: true
+nginx_service_state: started
+# Retry nginx if it fails to start or crashes (systemd only).
+nginx_systemd_restart_on_failure: true
+
+# =============================================================================
+# Paths and identity
+# =============================================================================
+nginx_conf_dir: /etc/nginx
+nginx_log_dir: /var/log/nginx
+nginx_pid_file: /run/nginx.pid
+nginx_binary: /usr/sbin/nginx
+nginx_user: "{{ 'nginx' if nginx_install_method == 'official' else (__nginx_distro_user | default('')) }}"
+nginx_group: "{{ nginx_user }}"
+
+# =============================================================================
+# Main context
+# =============================================================================
+nginx_worker_processes: auto
+nginx_worker_rlimit_nofile: 65535 # 0 / false to omit
+nginx_worker_connections: 4096
+nginx_multi_accept: false
+nginx_error_log: "{{ nginx_log_dir }}/error.log"
+nginx_error_log_level: warn
+nginx_load_modules: [] # e.g. ["modules/ngx_http_geoip2_module.so"]
+nginx_main_extra: [] # raw lines, main context
+nginx_events_extra: [] # raw lines, events context
+
+# =============================================================================
+# HTTP context
+# =============================================================================
+nginx_server_tokens: false
+nginx_keepalive_timeout: 65
+nginx_keepalive_requests: 1000
+nginx_client_max_body_size: 1m
+nginx_client_body_timeout: 15s
+nginx_client_header_timeout: 15s
+nginx_send_timeout: 30s
+nginx_server_names_hash_bucket_size: 64
+nginx_types_hash_max_size: 2048
+nginx_resolver: [] # e.g. ["1.1.1.1", "9.9.9.9"] (needed for OCSP stapling)
+
+nginx_log_formats:
+  - name: main
+    format: >-
+      $remote_addr - $remote_user [$time_local] "$request"
+      $status $body_bytes_sent "$http_referer" "$http_user_agent"
+      rt=$request_time urt=$upstream_response_time
+# JSON example:
+#  - name: json
+#    escape: json
+#    format: >-
+#      {"time":"$time_iso8601","remote":"$remote_addr",
+#      "request":"$request","status":$status,
+#      "bytes":$body_bytes_sent,"rt":$request_time}
+nginx_access_log: "{{ nginx_log_dir }}/access.log main" # full directive value, or "off"
+
+nginx_gzip_enabled: true
+nginx_gzip_comp_level: 5
+nginx_gzip_min_length: 256
+nginx_gzip_types:
+  - text/plain
+  - text/css
+  - text/xml
+  - text/javascript
+  - application/javascript
+  - application/json
+  - application/xml
+  - application/rss+xml
+  - image/svg+xml
+
+# Rate limiting zones (apply them in vhost locations via `directives`).
+nginx_limit_req_status: 429
+nginx_limit_req_zones: []
+#  - { name: perip, key: "$binary_remote_addr", size: 10m, rate: 10r/s }
+nginx_limit_conn_zones: []
+#  - { name: connperip, key: "$binary_remote_addr", size: 10m }
+
+nginx_http_extra: [] # raw lines, http context
+
+# =============================================================================
+# TLS (http-level defaults; Mozilla "intermediate", ECDHE only => no dhparam)
+# =============================================================================
+nginx_ssl_protocols: [TLSv1.2, TLSv1.3]
+nginx_ssl_ciphers: >-
+  ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:
+  ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:
+  ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
+nginx_ssl_session_cache_size: 10m
+nginx_ssl_session_timeout: 1d
+nginx_hsts_enabled: true # applies to vhosts with `ssl`
+nginx_hsts_max_age: 63072000
+nginx_hsts_include_subdomains: false
+
+# =============================================================================
+# Listening
+# =============================================================================
+nginx_http_port: 80
+nginx_https_port: 443
+nginx_listen_address: "" # "" = all addresses
+nginx_ipv6_enabled: "{{ (ansible_facts['all_ipv6_addresses'] | default([]) | length) > 0 }}"
+
+# Catch-all server: unknown Host headers get connection closed (444).
+nginx_default_server: true
+nginx_default_server_ssl: false # also reject unknown-SNI TLS handshakes (nginx >= 1.19.4)
+nginx_remove_default_site: true # remove distro/nginx.org stock default site
+nginx_purge_unmanaged_confd: false # delete conf.d/*.conf files this role does not manage
+
+# =============================================================================
+# Headers added to every vhost (server level). NOTE: a location that defines its
+# own add_header drops these (nginx inheritance rule) - repeat them there.
+# =============================================================================
+nginx_security_headers:
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+
+nginx_proxy_set_headers:
+  - Host $host
+  - X-Real-IP $remote_addr
+  - X-Forwarded-For $proxy_add_x_forwarded_for
+  - X-Forwarded-Proto {{ nginx_forwarded_proto_variable }}
+
+# --- Running behind another reverse proxy (Traefik, HAProxy, ALB) ---
+nginx_real_ip_from: [] # CIDRs of trusted proxies; empty = feature off
+nginx_real_ip_header: X-Forwarded-For
+nginx_real_ip_recursive: true
+nginx_absolute_redirect: true # false => no absolute redirects with nginx's own host:port
+nginx_forwarded_proto_variable: "{{ '$forwarded_proto' if nginx_real_ip_from | length > 0 else '$scheme' }}"
+
+# =============================================================================
+# Upstreams / vhosts
+# =============================================================================
+nginx_upstreams: []
+#  - name: app
+#    method: least_conn            # optional: least_conn | ip_hash | random
+#    keepalive: 32                 # optional
+#    servers: ["10.0.0.11:8080 max_fails=3 fail_timeout=10s", "10.0.0.12:8080"]
+
+nginx_vhosts: [] # see README for the full schema
+
+# =============================================================================
+# Basic-auth files (store content in Ansible Vault!)
+# =============================================================================
+nginx_htpasswd_dir: "{{ nginx_conf_dir }}/htpasswd"
+nginx_htpasswd_files: []
+#  - { name: site.htpasswd, content: "{{ vault_site_htpasswd }}" }
+
+# =============================================================================
+# stub_status for monitoring (nginx-prometheus-exporter, Datadog, ...)
+# =============================================================================
+nginx_status_enabled: false
+nginx_status_listen: "127.0.0.1:8080"
+nginx_status_path: /nginx_status
+nginx_status_allow: ["127.0.0.1", "::1"]
+
+# =============================================================================
+# SELinux (RedHat family). Example: [httpd_can_network_connect] for proxying.
+# Non-standard ports additionally need `semanage port` (out of scope).
+# =============================================================================
+nginx_selinux_booleans: []
+
+# Hide task output for tasks that handle secrets.
+nginx_no_log: true

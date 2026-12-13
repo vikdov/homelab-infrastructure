@@ -1,0 +1,40 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Config is valid
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Vhost answers with security headers
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        headers: { Host: example.test }
+        return_content: true
+      register: __r
+      failed_when: "'molecule' not in __r.content or __r.x_content_type_options | default('') != 'nosniff'"
+
+    - name: TLS vhost proxies to the upstream
+      ansible.builtin.uri:
+        url: https://127.0.0.1/proxy
+        headers: { Host: tls.test }
+        validate_certs: false
+        return_content: true
+      register: __t
+      failed_when: "'Active connections' not in __t.content | default('')"
+
+    - name: Unknown host is dropped
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        headers: { Host: unknown.invalid }
+      register: __u
+      failed_when: __u.status | default(0) != -1
+
+    - name: Check stub_status is reachable locally
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/nginx_status
+        return_content: true
+      register: __s
+      failed_when: "'Active connections' not in __s.content"

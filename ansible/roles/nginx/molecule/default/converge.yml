@@ -1,0 +1,49 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Create docroot directory
+      ansible.builtin.file:
+        path: /var/www/example
+        state: directory
+        mode: "0755"
+
+    - name: Create docroot
+      ansible.builtin.copy:
+        dest: /var/www/example/index.html
+        content: "molecule\n"
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Install openssl
+      ansible.builtin.apt:
+        name: openssl
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create self-signed certificate
+      ansible.builtin.command: >-
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=tls.test
+        -keyout /etc/ssl/private/tls.test.key -out /etc/ssl/certs/tls.test.crt
+      args:
+        creates: /etc/ssl/certs/tls.test.crt
+  roles:
+    - role: nginx
+      vars:
+        nginx_status_enabled: true
+        nginx_real_ip_from: ["127.0.0.1"]
+        nginx_upstreams:
+          - name: app
+            servers: ["127.0.0.1:8080"]
+        nginx_vhosts:
+          - name: example.test
+            root: /var/www/example
+          - name: tls.test
+            ssl:
+              certificate: /etc/ssl/certs/tls.test.crt
+              certificate_key: /etc/ssl/private/tls.test.key
+            locations:
+              - path: /proxy
+                modifier: "="
+                proxy_pass: "http://app/nginx_status"

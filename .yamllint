@@ -6,6 +6,7 @@ ignore: |
   .venv/
   .cache/
   **/host_vars/*/firewall.generated.yml
+  **/vault.yml
 
 rules:
   line-length:

@@ -1,0 +1,60 @@
+---
+- name: Load OS-specific variables
+  ansible.builtin.include_vars: "{{ ansible_facts['os_family'] }}.yml"
+  tags: [always]
+
+- name: Assert supported platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian', 'RedHat']
+      - >-
+        nginx_install_method == 'distro'
+        or ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+        or ansible_facts['os_family'] == 'RedHat'
+    fail_msg: Unsupported platform.
+    quiet: true
+  tags: [always]
+
+- name: Assert TLS vhosts have a certificate and key
+  ansible.builtin.assert:
+    that:
+      - item.ssl.certificate is defined
+      - item.ssl.certificate_key is defined
+    fail_msg: "vhost {{ item.name }}: `ssl` needs `certificate` and `certificate_key`."
+    quiet: true
+  loop: "{{ nginx_vhosts | selectattr('ssl', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [always]
+
+- name: Install nginx
+  ansible.builtin.import_tasks: install.yml
+  tags: [nginx, nginx_install]
+
+# A failed run leaves changed files that look "unchanged" next time, so no
+# handler would fire. The marker makes the next successful run reload anyway.
+- name: Apply configuration
+  block:
+    - name: Configure nginx
+      ansible.builtin.import_tasks: configure.yml
+      tags: [nginx, nginx_configure]
+
+    - name: Configure virtual hosts
+      ansible.builtin.import_tasks: vhosts.yml
+      tags: [nginx, nginx_vhosts]
+
+    - name: Validate configuration and manage service
+      ansible.builtin.import_tasks: service.yml
+      tags: [nginx, nginx_configure, nginx_vhosts, nginx_service]
+  rescue:
+    - name: Remember that a reload is still pending
+      ansible.builtin.file:
+        path: "{{ nginx_conf_dir }}/.reload_pending"
+        state: touch
+        mode: "0644"
+      tags: [nginx, nginx_configure, nginx_vhosts, nginx_service]
+
+    - name: Report the failure
+      ansible.builtin.fail:
+        msg: "nginx configuration failed at '{{ ansible_failed_task.name }}'. Fix the error above and rerun."
+      tags: [nginx, nginx_configure, nginx_vhosts, nginx_service]
