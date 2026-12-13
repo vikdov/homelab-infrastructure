@@ -1,0 +1,5 @@
+---
+grafana_repo_url: https://apt.grafana.com
+grafana_repo_gpg_key_url: https://apt.grafana.com/gpg.key
+grafana_repo_suite: stable
+grafana_repo_component: main

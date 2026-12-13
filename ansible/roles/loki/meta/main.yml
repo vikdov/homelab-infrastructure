@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: vikdov
+  role_name: loki
+  description: Loki (monolithic, filesystem storage) from the Grafana apt repo
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies:
+  - role: grafana_repo

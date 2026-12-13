@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+{# Every endpoint gets the default interval (overridable) and the enforced hide-* flags (not overridable). #}
+{% set gatus_rendered_endpoints = [] %}
+{% for e in gatus_endpoints %}
+{% set _ = gatus_rendered_endpoints.append(
+     {'interval': gatus_default_interval}
+     | combine(e, {'ui': (e.ui | default({})) | combine(gatus_endpoint_ui)}, recursive=True)) %}
+{% endfor %}
+{% set gatus_config = {
+     'web': {'address': gatus_listen_ip, 'port': gatus_port | int},
+     'storage': {'type': 'sqlite', 'path': '/var/lib/gatus/data.db'},
+     'metrics': gatus_metrics_enabled | bool,
+     'endpoints': gatus_rendered_endpoints,
+   } %}
+{% if gatus_ui | length > 0 %}
+{% set gatus_config = gatus_config | combine({'ui': gatus_ui}) %}
+{% endif %}
+{{ gatus_config | to_nice_yaml(indent=2) }}

@@ -1,0 +1,104 @@
+---
+# Observability stack on the `mon` LXC (110): Prometheus, Alertmanager, blackbox, PVE exporter,
+# Loki, Alloy, Grafana and (optionally) Gatus.
+#
+# Prerequisites: bootstrap has run on every guest (node_exporter on :9100) and the vault
+# (inventory/host_vars/mon/vault.yml) holds vault_telegram_bot_token, vault_telegram_chat_id,
+# vault_grafana_admin_password and vault_pve_token_value.
+#
+#   ansible-playbook playbooks/mon.yml --ask-vault-pass
+#   ansible-playbook playbooks/mon.yml --ask-vault-pass --tags grafana_dashboards    # dashboards only
+
+- name: Mon | monitoring stack
+  hosts: mon
+  gather_facts: false
+  become: true
+  tags: [mon]
+
+  pre_tasks:
+    - name: Wait for the guest
+      ansible.builtin.wait_for_connection:
+        timeout: 120
+
+    - name: Gather facts
+      ansible.builtin.setup:
+
+  roles:
+    - role: prometheus
+      tags: [prometheus]
+    - role: alertmanager
+      tags: [alertmanager]
+    - role: blackbox_exporter
+      tags: [blackbox, blackbox_exporter]
+    - role: pve_exporter
+      tags: [pve_exporter]
+    - role: loki
+      tags: [loki]
+    - role: alloy
+      tags: [alloy]
+    - role: grafana
+      tags: [grafana]
+    - role: gatus
+      tags: [gatus]
+
+  post_tasks:
+    # Prometheus needs at least one full scrape cycle after all services start before core targets are up.
+    - name: Collect scrape targets
+      ansible.builtin.uri:
+        url: "http://{{ prometheus_listen_address }}/api/v1/targets?state=active"
+        return_content: true
+      register: mon_targets
+      until: >-
+        mon_targets.json is defined and
+        (mon_targets.json.data.activeTargets
+        | selectattr('health', 'equalto', 'unknown') | list | length == 0) and
+        (mon_targets.json.data.activeTargets
+        | selectattr('labels.tier', 'defined')
+        | selectattr('labels.tier', 'equalto', 'core')
+        | rejectattr('health', 'equalto', 'up') | list | length == 0)
+      retries: 12
+      delay: 6
+      changed_when: false
+      ignore_errors: true
+      tags: [always]
+
+    - name: Targets that are not up (on-demand guests are expected to be down)
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.labels.job }} {{ item.labels.host | default(item.labels.instance) }}
+          [{{ item.labels.tier | default('-') }}]: {{ item.lastError | default('no error') }}
+      loop: "{{ mon_targets.json.data.activeTargets | rejectattr('health', 'equalto', 'up') | list }}"
+      loop_control:
+        label: "{{ item.scrapeUrl }}"
+      when: mon_targets.json is defined
+      tags: [always]
+
+    - name: Assert all core targets are up
+      ansible.builtin.assert:
+        that:
+          - >-
+            mon_targets.json is defined and
+            (mon_targets.json.data.activeTargets
+            | selectattr('labels.tier', 'defined')
+            | selectattr('labels.tier', 'equalto', 'core')
+            | rejectattr('health', 'equalto', 'up') | list | length == 0)
+      when: not ansible_check_mode
+      tags: [always]
+
+- name: Alloy | ship journals from the other guests to Loki
+  hosts: proxmox_all_running:!mon
+  gather_facts: false
+  become: true
+  serial: [1, "100%"]
+  max_fail_percentage: 0
+  vars:
+    alloy_listen_address: "127.0.0.1:12345"
+  pre_tasks:
+    - name: Wait for the guest
+      ansible.builtin.wait_for_connection:
+        timeout: 120
+    - name: Gather facts
+      ansible.builtin.setup:
+  roles:
+    - role: alloy
+      tags: [alloy]

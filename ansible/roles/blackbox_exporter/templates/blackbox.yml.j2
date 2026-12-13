@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+modules:
+{{ blackbox_exporter_modules | to_nice_yaml(indent=2) | indent(2, true) }}

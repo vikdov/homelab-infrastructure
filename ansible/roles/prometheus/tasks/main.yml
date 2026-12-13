@@ -1,0 +1,93 @@
+---
+- name: Assert the core pool is not empty
+  ansible.builtin.assert:
+    that: groups['proxmox_pool_core'] | default([]) | length > 0
+    fail_msg: "proxmox_pool_core is empty: core alerts would be silently disabled"
+
+- name: Install Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create rules and systemd drop-in directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/prometheus/rules
+    - /etc/systemd/system/prometheus.service.d
+
+- name: Deploy systemd memory limits override
+  ansible.builtin.template:
+    src: override.conf.j2
+    dest: /etc/systemd/system/prometheus.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart prometheus
+
+- name: Deploy alert rules (validated with promtool)
+  ansible.builtin.template:
+    src: homelab.rules.yml.j2
+    dest: /etc/prometheus/rules/homelab.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check rules %s
+  notify: Reload prometheus
+
+- name: Deploy Prometheus configuration (validated with promtool)
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check config %s
+  notify: Reload prometheus
+
+- name: Deploy service arguments
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/default/prometheus
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart prometheus
+
+- name: Enable and start Prometheus
+  ansible.builtin.systemd_service:
+    name: prometheus
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Prometheus is ready
+  ansible.builtin.uri:
+    url: "http://{{ prometheus_listen_address }}/-/ready"
+    status_code: 200
+  register: prometheus_ready
+  until: prometheus_ready.status == 200
+  retries: 12
+  delay: 5
+  changed_when: false
+
+- name: Verify the last configuration reload succeeded
+  ansible.builtin.uri:
+    url: "http://{{ prometheus_listen_address }}/metrics"
+    return_content: true
+  register: prometheus_metrics
+  until: "'prometheus_config_last_reload_successful 1' in prometheus_metrics.content"
+  retries: 6
+  delay: 2
+  changed_when: false
+  when: not ansible_check_mode

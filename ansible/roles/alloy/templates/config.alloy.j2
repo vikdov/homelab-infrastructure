@@ -1,0 +1,39 @@
+// {{ ansible_managed }}
+logging {
+  level  = "warn"
+  format = "logfmt"
+}
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "system" {
+  max_age       = "{{ alloy_journal_max_age }}"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {
+    job  = "systemd-journal",
+    host = "{{ inventory_hostname }}",
+  }
+  forward_to    = [loki.write.mon.receiver]
+}
+
+loki.write "mon" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+  }
+}
+{% if alloy_extra_config | length > 0 %}
+
+{{ alloy_extra_config }}
+{% endif %}

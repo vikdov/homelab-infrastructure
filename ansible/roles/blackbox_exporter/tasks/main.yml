@@ -1,0 +1,46 @@
+---
+- name: Install blackbox exporter
+  ansible.builtin.apt:
+    name: prometheus-blackbox-exporter
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy probe modules (validated by the exporter itself)
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: /etc/prometheus/blackbox.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/prometheus-blackbox-exporter --config.check --config.file=%s
+  notify: Restart blackbox exporter
+
+- name: Deploy service arguments
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/default/prometheus-blackbox-exporter
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart blackbox exporter
+
+- name: Enable and start blackbox exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-blackbox-exporter
+    enabled: true
+    state: started
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for blackbox exporter HTTP endpoint
+  ansible.builtin.uri:
+    url: "http://{{ blackbox_exporter_listen_address }}/-/healthy"
+    status_code: 200
+  register: blackbox_healthy
+  until: blackbox_healthy.status == 200
+  retries: 10
+  delay: 3
+  changed_when: false

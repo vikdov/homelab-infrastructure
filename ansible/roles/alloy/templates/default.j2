@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+CONFIG_FILE="/etc/alloy/config.alloy"
+CUSTOM_ARGS="--server.http.listen-addr={{ alloy_listen_address }} --disable-reporting"
+RESTART_ON_UPGRADE=true
+GOMEMLIMIT={{ alloy_gomemlimit }}

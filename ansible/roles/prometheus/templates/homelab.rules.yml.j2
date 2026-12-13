@@ -1,0 +1,171 @@
+# {{ ansible_managed }}
+{% set core_vmids = groups.get('proxmox_pool_core', []) | map('extract', hostvars) | selectattr('proxmox_vmid', 'defined') | map(attribute='proxmox_vmid') | list %}
+{% raw %}
+groups:
+  - name: availability
+    rules:
+      # Always firing on purpose: route it to a dead-man's-switch service (and mute in Telegram).
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Alerting pipeline heartbeat (fires continuously by design)
+
+      - alert: TargetDown
+        expr: up{tier="core"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} is down"
+
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Synthetic check {{ $labels.job }} failed for {{ $labels.instance }}"
+
+      - alert: CertExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14 and probe_success == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS certificate for {{ $labels.instance }} expires in under 14 days"
+
+      - alert: ResticBackupMetricMissing
+        expr: absent(restic_last_success_timestamp_seconds{tier="core"})
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: No restic backup metric from any core host
+
+      - alert: ResticBackupStale
+        expr: (time() - restic_last_success_timestamp_seconds) * on(host) group_left() (up{job="node", tier="core"} >= 0) > 36 * 3600
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful offsite backup on {{ $labels.host }} for 36 hours"
+
+      - alert: SystemdUnitFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} failed on {{ $labels.host }}"
+
+      - alert: LokiDiscardingLogs
+        expr: sum by (reason) (rate(loki_discarded_samples_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Loki is discarding log lines ({{ $labels.reason }})"
+
+  - name: node
+    rules:
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance, host) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU above 90% on {{ $labels.host }} for 15 minutes"
+
+      - alert: LowMemory
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 10% memory available on {{ $labels.host }}"
+
+      - alert: DiskSpaceLow
+        expr: >-
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs", readonly="0"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs", readonly="0"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 15% free on {{ $labels.mountpoint }} ({{ $labels.host }})"
+
+      - alert: DiskWillFillIn24h
+        expr: >-
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs", readonly="0"}[24h], 24 * 3600) < 0
+          and node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs", readonly="0"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs", readonly="0"} < 0.30
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.host }} is predicted to fill within 24 hours"
+
+  - name: monitoring-stack
+    rules:
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Prometheus failed to reload its configuration
+
+      - alert: PrometheusRuleEvaluationFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Prometheus rule evaluations are failing
+
+      - alert: PrometheusTargetScrapeErrors
+        expr: scrape_samples_scraped == 0 and up == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Target {{ $labels.job }} ({{ $labels.instance }}) returned 0 samples"
+
+      - alert: AlertmanagerNotificationsFailing
+        expr: rate(alertmanager_notifications_failed_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager cannot deliver notifications via {{ $labels.integration }}"
+
+  - name: proxmox
+    rules:
+      - alert: PveNodeDown
+        expr: pve_up{id=~"node/.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Proxmox node {{ $labels.id }} reports down"
+{% endraw %}
+{% if core_vmids | length > 0 %}
+{% raw %}
+      - alert: PveCoreGuestDown
+        expr: pve_up{id=~"(lxc|qemu)/({% endraw %}{{ core_vmids | join('|') }}{% raw %})"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Core guest {{ $labels.id }} is not running"
+{% endraw %}
+{% endif %}
+{% raw %}
+      - alert: PveStorageAlmostFull
+        expr: pve_disk_usage_bytes{id=~"storage/.*"} / pve_disk_size_bytes{id=~"storage/.*"} > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Proxmox storage {{ $labels.id }} is more than 85% full"
+{% endraw %}

@@ -1,0 +1,87 @@
+---
+# Disabled by default. When false the role stops and disables an existing Gatus service.
+gatus_enabled: false
+
+# --- Install ----------------------------------------------------------------
+# Gatus publishes no release binaries. Build the upstream tag yourself, put the result in
+# roles/gatus/files/gatus-<version>-linux-<arch> and pin its sha256 below (see README).
+gatus_version: "5.38.0"
+gatus_arch: auto # auto (from ansible_architecture) | amd64 | arm64
+# sha256 of the locally built binary, per architecture. The run fails if the file differs.
+gatus_binary_sha256:
+  amd64: "696e6afe7286e2dd2bcce7ddcf1bea32cecd504834b9ce30b4a349ce7e2ffc2e"
+# Installed versions kept under /opt/gatus (the active one + N-1 for rollback).
+gatus_keep_versions: 2
+
+# --- Runtime ----------------------------------------------------------------
+# Bind a specific IPv4 address (0.0.0.0 is refused).
+gatus_listen_ip: "{{ ansible_host }}"
+gatus_port: 8080
+gatus_gomemlimit: 64MiB # soft Go heap target
+gatus_memory_max: 128M # hard cgroup ceiling (systemd MemoryMax)
+# Prometheus metrics on /metrics of the same listener. The path is also served to every client
+# that can reach the page, so block it at the public edge (see README).
+gatus_metrics_enabled: true
+
+# --- Checks -----------------------------------------------------------------
+gatus_default_interval: 60s
+
+# Pi-hole address as seen from mon (the infra NIC of `net`, not its LAN address).
+gatus_dns_target: >-
+  {{ (prometheus_scrape_addresses | default({})).net
+  | default(hostvars['net'].ansible_host | default('')) }}
+gatus_pve_target: "{{ (prometheus_pve_targets | default([])) | first | default('10.10.10.1') }}"
+
+# Each entry is one Gatus endpoint (raw Gatus syntax); "interval" is optional.
+# Override the whole list in host_vars to publish a different set.
+gatus_endpoints:
+  - name: Pi-hole DNS
+    group: core
+    url: "{{ gatus_dns_target }}"
+    dns:
+      query-name: debian.org
+      query-type: A
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+  - name: Grafana
+    group: monitoring
+    url: "http://{{ ansible_host }}:3000/api/health"
+    conditions:
+      - "[STATUS] == 200"
+  - name: Prometheus
+    group: monitoring
+    url: "http://{{ ansible_host }}:9090/-/healthy"
+    conditions:
+      - "[STATUS] == 200"
+  - name: Alertmanager
+    group: monitoring
+    url: "http://{{ ansible_host }}:9093/-/healthy"
+    conditions:
+      - "[STATUS] == 200"
+  - name: Loki
+    group: monitoring
+    url: "http://{{ ansible_host }}:3100/ready"
+    conditions:
+      - "[STATUS] == 200"
+  - name: Proxmox UI
+    group: core
+    url: "https://{{ gatus_pve_target }}:8006/"
+    client:
+      insecure: true
+    conditions:
+      - "[STATUS] == 200"
+
+# --- Page -------------------------------------------------------------------
+# Merged into every endpoint and wins over a per-endpoint "ui", so a public page never leaks
+# internal addresses, URLs, conditions or error text. The role refuses to run when any of the
+# four is not true, unless gatus_allow_visible_details is set (internal-only instances).
+gatus_endpoint_ui:
+  hide-hostname: true
+  hide-url: true
+  hide-conditions: true
+  hide-errors: true
+gatus_allow_visible_details: false
+
+# Top-level ui block (title, header, logo, link, buttons, ...). Empty dict = Gatus defaults.
+gatus_ui:
+  title: "Homelab Status"

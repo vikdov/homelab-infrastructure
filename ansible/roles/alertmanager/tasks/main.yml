@@ -1,0 +1,57 @@
+---
+- name: Reject unedited vault placeholders in Alertmanager receivers
+  ansible.builtin.assert:
+    that:
+      - "'REPLACE-WITH-BOT-TOKEN' not in (alertmanager_receivers | to_json)"
+      - "'REPLACE-WITH-WATCHDOG-URL' not in (alertmanager_receivers | to_json)"
+    fail_msg: Replace placeholder receiver credentials in vault.yml before running this role.
+    quiet: true
+  no_log: true
+
+- name: Install Alertmanager
+  ansible.builtin.apt:
+    name: prometheus-alertmanager
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy Alertmanager configuration (validated with amtool)
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/amtool check-config %s
+  diff: false
+  no_log: true
+  notify: Restart alertmanager
+
+- name: Deploy service arguments
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/default/prometheus-alertmanager
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alertmanager
+
+- name: Enable and start Alertmanager
+  ansible.builtin.systemd_service:
+    name: prometheus-alertmanager
+    enabled: true
+    state: started
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Alertmanager is ready
+  ansible.builtin.uri:
+    url: "http://{{ alertmanager_listen_address }}/-/ready"
+    status_code: 200
+  register: alertmanager_ready
+  until: alertmanager_ready.status == 200
+  retries: 12
+  delay: 5
+  changed_when: false

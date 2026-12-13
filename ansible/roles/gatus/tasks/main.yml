@@ -1,0 +1,26 @@
+---
+- name: Gather architecture fact if missing
+  ansible.builtin.setup:
+    gather_subset:
+      - min
+  when:
+    - gatus_enabled | bool
+    - gatus_arch == 'auto'
+    - ansible_facts['architecture'] is not defined
+  tags: [always]
+
+- name: Gatus
+  when: gatus_enabled | bool
+  block:
+    - name: Validate settings
+      ansible.builtin.import_tasks: validate.yml
+
+    - name: Install the release
+      ansible.builtin.import_tasks: install.yml
+
+    - name: Configure and run the service
+      ansible.builtin.import_tasks: configure.yml
+
+- name: Disable Gatus
+  ansible.builtin.import_tasks: disable.yml
+  when: not (gatus_enabled | bool)
