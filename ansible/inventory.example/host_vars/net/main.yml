@@ -1,0 +1,64 @@
+---
+# Copy to homelab-private/inventory/host_vars/net/main.yml and replace every <placeholder>.
+# Secrets live next to it in secrets.sops.yml.
+
+# --- static routes: replies to other VNets must leave via the PVE gateway, not the LAN router ---
+static_routes_list:
+  - { to: "<internal_cidr>", via: "<infra_gw_ip>", dev: eth1 } # e.g. { to: 10.0.0.0/16, via: 10.0.10.1, dev: eth1 }
+
+# --- Pi-hole ---
+pihole_web_password: "{{ vault_pihole_web_password }}"
+pihole_upstreams: [9.9.9.9, 149.112.112.112]
+
+# LAN IP of the edge host that serves Traefik (must be an IPv4 address, not a hostname).
+pihole_edge_ip: "{{ hostvars['edge'].ansible_host }}"
+
+# Static local DNS records outside the wildcard domain handled in misc.dnsmasq_lines below.
+pihole_extra_records:
+  - "<pve_lan_ip> pve.home.arpa" # e.g. "192.0.2.254 pve.home.arpa"
+
+# Bump ref and checksum together; compute the checksum per README ("Computing the installer checksum").
+pihole_installer_ref: "<vX.Y>" # e.g. "v6.5"
+pihole_installer_checksum: "sha256:<hex>"
+
+pihole_interface: eth0
+pihole_domain: home.arpa
+
+# ALL is needed because clients arrive routed (VNets, tailnet). Ack only while 53/80 are firewalled
+# to those networks.
+pihole_listening_mode: ALL
+pihole_firewall_ack: true
+
+pihole_inventory_groups:
+  - proxmox_all_lxc
+  - proxmox_all_qemu
+
+# LXC cannot set the clock, so Pi-hole's NTP client is off.
+pihole_extra_settings:
+  ntp.ipv4.active: false
+  ntp.ipv6.active: false
+  ntp.sync.active: false
+  # dnsmasq answers these names itself and never forwards them upstream, so Cloudflare's
+  # HTTPS/ECH records can't leak through to clients.
+  misc.dnsmasq_lines:
+    # Resolves {{ edge_domain }} and ALL *.{{ edge_domain }} subdomains to Traefik
+    - "address=/.{{ edge_domain }}/{{ pihole_edge_ip }}"
+    # Suppresses AAAA and HTTPS/ECH records for *.{{ edge_domain }} so dual-stack/iOS clients never leak to Cloudflare
+    - "address=/.{{ edge_domain }}/"
+
+# --- Tailscale subnet router ---
+tailscale_hostname: "<tailscale_hostname>" # e.g. homelab-net
+tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
+# Approve advertised routes in https://console.tailscale.com/admin/machines
+# (Use ["{{ pihole_edge_ip }}/32"] instead if you only want split-DNS access to edge.)
+tailscale_advertise_routes:
+  - "<internal_cidr>" # e.g. 10.0.0.0/16
+  - "<lan_cidr>" # e.g. 192.0.2.0/24
+
+# --- Restic paths (only needed if `net` is in restic_clients) ---
+# restic_bucket: "<net-backup-bucket>"
+# restic_access_key_id: "{{ vault_restic_access_key_id }}"
+# restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
+# restic_password: "{{ vault_restic_password }}"
+restic_paths:
+  - /etc

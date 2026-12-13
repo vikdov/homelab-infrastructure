@@ -141,7 +141,7 @@ variable "template_user_data_file_name" {
 
 # Network & SDN resource
 variable "dns_servers" {
-  description = "List of DNS servers for all created guests"
+  description = "DNS servers for all guests. The first entry is the 'net' guest (Pi-hole); override it if you remove or re-address that guest."
   type        = list(string)
   default     = ["10.10.10.2", "1.1.1.1", "9.9.9.9"]
 }

@@ -39,10 +39,10 @@ variable "pools" {
   type        = map(string) # pool_id => comment
 
   default = {
-    core = "Always-on infrastructure (LXC 100/101/110/111, VM 120)"
-    apps = "User applications (VM 200)"
-    k3s  = "Kubernetes cluster (VMs 301-303)"
-    lab  = "Scratch / testing (400+)"
+    core = "Always-on infrastructure"
+    apps = "User applications"
+    k3s  = "Kubernetes cluster"
+    lab  = "Scratch / testing"
   }
 }
 
@@ -119,14 +119,12 @@ variable "host_dns_domain" {
 variable "host_dns_servers" {
   description = <<-EOT
     Resolvers for the PVE host (PVE accepts at most three), tried in order.
-    Pi-hole (guest "net") comes first so the host resolves local names.
-    While it is down (host boot, restore, maintenance), each lookup waits
-    for the first server to time out before falling through to the public
-    resolvers, so the host stays functional but slow.
-    For a host that never depends on a guest, drop the first entry.
+    To resolve local names, put your local DNS server (e.g. the Pi-hole guest
+    "net") first. While it is down, each lookup waits for it to time out before
+    falling through to the next server.
   EOT
   type        = list(string)
-  default     = ["192.168.1.100", "1.1.1.1", "9.9.9.9"]
+  default     = ["1.1.1.1", "9.9.9.9"]
 
   validation {
     condition     = length(var.host_dns_servers) >= 1 && length(var.host_dns_servers) <= 3
@@ -137,7 +135,7 @@ variable "host_dns_servers" {
 variable "host_time_zone" {
   description = "Host time zone (tz database name). Backup schedules are evaluated in this zone."
   type        = string
-  default     = "Europe/Warsaw"
+  default     = "Etc/UTC"
 }
 
 # ---------------------------------------------------------------------------

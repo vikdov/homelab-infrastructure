@@ -1,0 +1,24 @@
+---
+# Copy to homelab-private/inventory/host_vars/web/main.yml and replace every <placeholder>.
+
+# Listen only where Traefik can reach us, on a non-privileged port
+nginx_http_port: 8080
+# nginx host's private IP (e.g. "10.0.30.20"), or "127.0.0.1" if co-located with Traefik
+nginx_listen_address: "<web_ip>"
+nginx_default_server: false # the vhost below is the default
+
+# Trust ONLY Traefik
+nginx_real_ip_from:
+  - "<edge_mgmt_ip>" # edge LXC / Traefik (e.g. "10.0.20.2")
+nginx_absolute_redirect: false
+
+nginx_vhosts:
+  - name: "{{ edge_domain }}"
+    server_name:
+      - "{{ edge_domain }}"
+      - "www.{{ edge_domain }}"
+    default_server: true
+    root: "/var/www/{{ edge_domain }}"
+    index: index.html
+    # No `ssl:` block: TLS and HSTS belong to Traefik.
+    # nginx would otherwise try to redirect to HTTPS itself.

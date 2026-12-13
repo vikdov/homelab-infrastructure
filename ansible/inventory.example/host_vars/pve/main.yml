@@ -1,0 +1,14 @@
+---
+# Copy to homelab-private/inventory/host_vars/pve/main.yml and replace every <placeholder>.
+# Secrets live next to it in secrets.sops.yml.
+
+# Prefer a specific infra address (e.g. "10.0.10.1:9100", matching prometheus_pve_targets on mon)
+# over all interfaces; ":9100" relies on a host firewall rule restricting the port to monitoring.
+pve_node_exporter_listen: "<pve_infra_ip>:9100"
+
+# Backup (restic role). /etc includes /etc/pve (the cluster config).
+# restic_bucket: "<pve-backup-bucket>"
+# restic_access_key_id: "{{ vault_restic_access_key_id }}"
+# restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
+# restic_password: "{{ vault_restic_password }}"
+restic_paths: [/etc, /root]

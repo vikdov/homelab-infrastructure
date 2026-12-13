@@ -1,0 +1,205 @@
+---
+# --- Prometheus ---
+prometheus_pve_targets:
+  - "<pve_ip>" # e.g. "10.0.10.1"
+# Multi-homed guests: scrape the NIC mon can reach without source NAT (see roles/prometheus/defaults).
+prometheus_scrape_addresses:
+  net: "<net_infra_ip>" # e.g. "10.0.10.2"
+  edge: "<edge_mgmt_ip>" # e.g. "10.0.20.2"
+
+# Soft Go heap limits sized for a 1.5 GB container (raise mon's RAM before raising these).
+prometheus_gomemlimit: 300MiB
+prometheus_memory_high: 400M
+prometheus_memory_max: 512M
+loki_http_port: 3100
+loki_gomemlimit: 256MiB
+grafana_gomemlimit: 500MiB
+alloy_gomemlimit: 96MiB
+
+# Keep Alloy's HTTP server (UI, pprof, /metrics) on loopback on mon; Prometheus scrapes locally.
+alloy_listen_address: "127.0.0.1:12345"
+prometheus_alloy_address: "127.0.0.1:12345"
+prometheus_alertmanager_address: "{{ alertmanager_listen_address }}"
+
+# --- Alertmanager: receivers reference secrets in secrets.sops.yml ---
+alertmanager_listen_address: "<mon_ip>:9093" # e.g. "10.0.10.10:9093"
+alertmanager_watchdog_receiver: >-
+  {{ 'watchdog' if (vault_watchdog_webhook_url | default('') | length > 0) else 'null' }}
+alertmanager_receivers: >-
+  {{
+    [
+      {
+        'name': 'default',
+        'telegram_configs': [
+          {
+            'bot_token': vault_telegram_bot_token,
+            'chat_id': vault_telegram_chat_id,
+            'send_resolved': true
+          }
+        ]
+      }
+    ] + (
+      [
+        {
+          'name': 'watchdog',
+          'webhook_configs': [
+            {
+              'url': vault_watchdog_webhook_url,
+              'send_resolved': false
+            }
+          ]
+        }
+      ] if (vault_watchdog_webhook_url | default('') | length > 0) else []
+    )
+  }}
+
+# --- Grafana ---
+grafana_admin_user: admin
+grafana_admin_password: "{{ vault_grafana_admin_password }}"
+grafana_root_url: "https://grafana.{{ edge_domain }}"
+grafana_dashboards:
+  - { name: node-exporter-full, id: 1860, revision: 46 }
+  - { name: proxmox-via-prometheus, id: 10347, revision: 5 }
+  - { name: traefik-standalone, id: 17346, revision: 9 }
+  - { name: cloudflared-tunnel, id: 24874, revision: 4 }
+  - { name: tailscale, id: 24177, revision: 7 }
+  - { name: pbs, id: 23102, revision: 1 }
+
+# --- PVE exporter: Terraform creates monitoring@pve (PVEAuditor) with a token named `api` ---
+pve_exporter_user: monitoring@pve
+pve_exporter_token_name: api
+pve_exporter_token_value: "{{ vault_pve_token_value }}"
+pve_exporter_verify_ssl: false
+
+# --- Gatus ---
+gatus_enabled: true
+# Optional once verified against the GitHub release checksums.txt:
+# gatus_download_checksum: "sha256:<hex>"
+# Probe Pi-hole on its infra NIC (the LAN address would be source-NATed, see prometheus_scrape_addresses).
+gatus_dns_target: "{{ prometheus_scrape_addresses.net }}"
+
+gatus_ui:
+  title: "Status | {{ edge_domain }}"
+  header: "System Status"
+
+gatus_endpoints:
+  # --- Public Services ---
+  - name: Nginx (Site)
+    group: Public Services
+    url: "https://{{ edge_domain }}/"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Gatus (Status Page)
+    group: Public Services
+    url: "https://status.{{ edge_domain }}/health"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  # --- Applications ---
+  - name: Nextcloud
+    group: Applications
+    url: "https://nextcloud.{{ edge_domain }}/status.php"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - '[BODY] == pat(*"installed":true*)'
+      - '[BODY] == pat(*"maintenance":false*)'
+
+  - name: Immich
+    group: Applications
+    url: "https://immich.{{ edge_domain }}/api/server/ping"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY] == pat(*pong*)"
+
+  # --- Core Infrastructure: Network & Edge ---
+  - name: Pi-hole DNS
+    group: Core Infrastructure
+    url: "{{ gatus_dns_target }}"
+    interval: 60s
+    dns:
+      query-name: debian.org
+      query-type: A
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+
+  - name: Cloudflared Tunnel
+    group: Core Infrastructure
+    url: "http://{{ prometheus_scrape_addresses.edge }}:20241/ready"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Traefik
+    group: Core Infrastructure
+    url: "http://{{ prometheus_scrape_addresses.edge }}:8082/metrics"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  # --- Core Infrastructure: Identity ---
+  - name: Authelia
+    group: Core Infrastructure
+    url: "https://auth.{{ edge_domain }}/api/health"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  # --- Core Infrastructure: Observability ---
+  - name: Prometheus
+    group: Core Infrastructure
+    url: "http://{{ ansible_host }}:9090/-/healthy"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Alertmanager
+    group: Core Infrastructure
+    url: "http://{{ ansible_host }}:9093/-/healthy"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Loki
+    group: Core Infrastructure
+    url: "http://{{ ansible_host }}:3100/ready"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Grafana
+    group: Core Infrastructure
+    url: "http://{{ ansible_host }}:3000/api/health"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+prometheus_extra_jobs:
+  - job_name: traefik
+    static_configs:
+      - targets: ["{{ prometheus_scrape_addresses.edge }}:8082"]
+        labels:
+          host: edge
+          tier: core
+  - job_name: cloudflared
+    static_configs:
+      - targets: ["{{ prometheus_scrape_addresses.edge }}:20241"]
+        labels:
+          host: edge
+          tier: core
+  - job_name: pve-host
+    static_configs:
+      - targets: "{{ prometheus_pve_targets | map('regex_replace', '$', ':9100') | list }}"
+        labels:
+          host: pve
+          tier: core
+
+prometheus_extra_probes:
+  - name: edge_tls
+    module: http_2xx
+    targets:
+      - "https://grafana.{{ edge_domain }}"

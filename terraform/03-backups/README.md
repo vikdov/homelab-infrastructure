@@ -39,7 +39,7 @@ No modules.
 | <a name="input_backup_notification_mode"></a> [backup\_notification\_mode](#input\_backup\_notification\_mode) | How the job reports results: notification-system (PVE notification targets) or legacy-sendmail. | `string` | `"notification-system"` | no |
 | <a name="input_backup_pools"></a> [backup\_pools](#input\_backup\_pools) | Guests whose pool\_id is listed here are backed up. | `list(string)` | <pre>[<br/>  "core",<br/>  "apps"<br/>]</pre> | no |
 | <a name="input_backup_schedule"></a> [backup\_schedule](#input\_backup\_schedule) | Proxmox calendar event, e.g. "02:30" or "sun 03:00". | `string` | `"02:30"` | no |
-| <a name="input_pbs_datastore"></a> [pbs\_datastore](#input\_pbs\_datastore) | PBS datastore name created by Ansible. | `string` | n/a | yes |
+| <a name="input_pbs_datastore"></a> [pbs\_datastore](#input\_pbs\_datastore) | PBS datastore name created by Ansible (pbs\_datastore\_name). | `string` | `"main"` | no |
 | <a name="input_pbs_encryption_key"></a> [pbs\_encryption\_key](#input\_pbs\_encryption\_key) | Optional client-side encryption key (JSON, from proxmox-backup-client key create).<br/>Supply via TF\_VAR\_pbs\_encryption\_key. Store a copy OFFLINE: without it,<br/>encrypted backups are unrecoverable. Null disables encryption. | `string` | `null` | no |
 | <a name="input_pbs_fingerprint"></a> [pbs\_fingerprint](#input\_pbs\_fingerprint) | SHA-256 fingerprint of the PBS certificate (proxmox-backup-manager cert info). | `string` | n/a | yes |
 | <a name="input_pbs_guest"></a> [pbs\_guest](#input\_pbs\_guest) | Guest name of the PBS LXC in stage 02; its first static IP is used as the server address. | `string` | `"pbs"` | no |
