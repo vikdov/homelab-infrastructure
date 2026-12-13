@@ -83,6 +83,10 @@
       - (traefik_rate_limit_enabled | bool) or ('rate-limit' not in traefik_validate_mws)
       - (traefik_inflight_enabled | bool) or ('in-flight' not in traefik_validate_mws)
       - not (traefik_validate_pub) or ('authelia' in traefik_validate_mws) or (traefik_validate_unauth)
+      - >-
+        item.hosts | default([])
+        | reject('match', '^([a-z0-9-]+[.])?' ~ (traefik_domain | regex_escape) ~ '$')
+        | list | length == 0
     fail_msg: >-
       Invalid traefik service {{ item }}. Need a lowercase DNS label as name (not ending in "-public"),
       upstream as http(s)://host[:port], no duplicate middlewares, only known middlewares
@@ -104,4 +108,36 @@
         (traefik_services | map(attribute='name') | list | length) ==
         (traefik_services | map(attribute='name') | unique | list | length)
     fail_msg: Duplicate name in traefik_services.
+    quiet: true
+
+- name: Internal auth bypass needs an allow-list
+  ansible.builtin.assert:
+    that:
+      - >-
+        traefik_services
+        | selectattr('internal_bypass_auth', 'defined')
+        | selectattr('internal_bypass_auth')
+        | list | length == 0
+        or traefik_internal_allowed_sources | length > 0
+    fail_msg: internal_bypass_auth requires traefik_internal_allowed_sources.
+    quiet: true
+
+- name: Service hostnames are unique
+  vars:
+    traefik_explicit_hosts: >-
+      {{ traefik_services
+         | map(attribute='hosts', default=[])
+         | map('default', [], true)
+         | flatten }}
+    traefik_default_hosts: >-
+      {{ ((traefik_services | selectattr('hosts', 'undefined') | list)
+          + (traefik_services | selectattr('hosts', 'defined') | rejectattr('hosts') | list))
+         | map(attribute='name')
+         | map('regex_replace', '$', '.' ~ traefik_domain)
+         | list }}
+    traefik_all_hosts: "{{ traefik_explicit_hosts + traefik_default_hosts }}"
+  ansible.builtin.assert:
+    that:
+      - (traefik_all_hosts | length) == (traefik_all_hosts | unique | length)
+    fail_msg: Duplicate hostname in traefik_services.
     quiet: true

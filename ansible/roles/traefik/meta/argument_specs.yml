@@ -126,6 +126,15 @@ argument_specs:
         type: int
         default: 100
         description: Concurrent requests per source.
+      traefik_internal_allowed_sources:
+        type: list
+        elements: str
+        default: []
+        description: >-
+          IPv4 addresses or CIDRs allowed to reach the internal router of services with
+          internal_bypass_auth (the router that skips Authelia). Use the source address Traefik
+          sees, for example the subnet router's LAN IP after SNAT. Required when any service
+          sets internal_bypass_auth.
       traefik_services:
         type: list
         elements: dict
@@ -157,3 +166,15 @@ argument_specs:
             type: bool
             default: false
             description: Permit public true without the authelia middleware.
+          internal_bypass_auth:
+            type: bool
+            default: false
+            description: >-
+              Skip the authelia middleware on the internal (websecure) router only and restrict
+              that router to traefik_internal_allowed_sources. The public tunnel router keeps
+              the full middleware chain, Authelia included.
+          hosts:
+            type: list
+            elements: str
+            default: []
+            description: Hostnames to match instead of <name>.<traefik_domain>.

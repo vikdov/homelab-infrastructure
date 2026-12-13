@@ -5,7 +5,7 @@ argument_specs:
     options:
       apps_domain:
         type: str
-        description: "Base domain (valid DNS hostname); Nextcloud is served as cloud.<domain>."
+        description: "Base domain (valid DNS hostname); Nextcloud is served as <nextcloud_subdomain>.<domain>."
       apps_bind:
         type: str
         description: >-
@@ -52,6 +52,9 @@ argument_specs:
       nextcloud_version:
         type: str
         description: "Exact version, e.g. 32.0.1. Required when enabled."
+      nextcloud_subdomain:
+        type: str
+        description: "Subdomain prefix for Nextcloud (defaults to nextcloud)."
       nextcloud_port:
         type: int
         description: "IPv4 host port published on apps_bind."

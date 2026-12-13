@@ -17,7 +17,7 @@ See `ansible/inventory/host_vars/apps/main.yml.example` and `vault.yml.example`.
 
 | Variable                   | Purpose                                                                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps_domain`              | Base domain (valid DNS hostname); Nextcloud is served as `cloud.<domain>`.                                                               |
+| `apps_domain`              | Base domain (valid DNS hostname); Nextcloud is served as `<nextcloud_subdomain>.<domain>`.                                               |
 | `apps_edge_proxies`        | Nonempty list of IPv4 addresses **as seen by the apps**; trusted by Nextcloud (`TRUSTED_PROXIES`) and Immich (`IMMICH_TRUSTED_PROXIES`). |
 | `apps_bind`                | Non-wildcard, non-loopback IPv4 address on which Docker publishes host ports; defaults to `ansible_host`.                                |
 | `nextcloud_version`        | Exact `X.Y.Z` version, required when `nextcloud_enabled: true`.                                                                          |
@@ -31,6 +31,7 @@ Key defaults:
 - `apps_data_root: /srv/apps` — Nextcloud app code, databases, generated secrets, and SQL dumps.
 - `apps_media_root: "{{ apps_data_root }}"` — Nextcloud user data and Immich media. When separate from `apps_data_root`, it **must be the mountpoint itself**, defined in `/etc/fstab` or a systemd `.mount` unit.
 - `apps_timezone: "{{ bootstrap_timezone | default('UTC') }}"` — Container timezone; inherits `bootstrap_timezone` from host/group vars when defined.
+- `nextcloud_subdomain: nextcloud` — Subdomain prefix for Nextcloud (defaults to `nextcloud.<apps_domain>`).
 - `nextcloud_port: 8080`, `immich_port: 2283` — IPv4 host ports published on `apps_bind`.
 - `apps_firewall_enabled: true` — manages `apps-firewall.service` and the `APPS-INGRESS` chain.
 - `apps_firewall_allowed_sources` — defaults to `(apps_edge_proxies + [apps_bind]) | unique`; every entry must be an IPv4 address.
