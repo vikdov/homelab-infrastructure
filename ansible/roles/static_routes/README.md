@@ -1,6 +1,8 @@
 # static_routes role
 
-Manages IPv4 static routes on Debian-family hosts (Debian bullseye/bookworm/trixie, Ubuntu jammy/noble) through a systemd oneshot unit (`homelab-static-routes`). Routes survive reboots and are retried at boot until the interface and gateway are up.
+Manages IPv4 static routes on Debian hosts through a systemd oneshot unit (`homelab-static-routes`). Routes survive reboots and are retried at boot until the interface and gateway are up.
+
+Tested on Debian bookworm (the molecule scenario). The script is POSIX `sh` and only needs `iproute2` and systemd, so other Debian-family releases are expected to work, but they are not covered by the test and not claimed in `meta/main.yml`.
 
 ## Ownership model
 
@@ -16,7 +18,13 @@ Pick a number that is not already in use (see `/etc/iproute2/rt_protos`).
 | `static_routes_proto`   | `201`   | Protocol marker, 1-255.                                                                                                                               |
 | `static_routes_retries` | `30`    | Seconds to keep retrying each route at boot.                                                                                                          |
 
-IPv4 only. Input is validated before anything is changed; an invalid route fails the run with `Invalid route ...`.
+IPv4 only. Input is validated before anything is changed, and an invalid list fails the run:
+
+- `to` must be a CIDR with octets 0-255, a prefix length of 0-32 and no host bits set (`10.0.0.5/8` is rejected, `10.0.0.0/8` is fine);
+- `via` must be a valid IPv4 address and `dev` a valid interface name;
+- two entries with the same `to` are rejected.
+
+An invalid route fails with `Invalid route ...`, a duplicate with `Invalid route list: duplicate ...`.
 
 Example (`host_vars`):
 
@@ -39,7 +47,7 @@ Run only this role: `ansible-playbook playbooks/net.yml --tags static_routes`
 
 ## What it does
 
-1. Validates `static_routes_list`, `static_routes_proto` and `static_routes_retries`.
+1. Validates `static_routes_list` (see above), `static_routes_proto` and `static_routes_retries`.
 2. If the list is empty and the unit exists: stops and disables it (`ExecStop` flushes owned routes), then removes the unit and script.
 3. Otherwise: installs `iproute2`, deploys `/usr/local/sbin/homelab-static-routes` and `/etc/systemd/system/homelab-static-routes.service`, enables and starts the unit.
 4. Changed script or unit triggers a reload, which re-syncs without flushing: wanted routes are added/replaced first, then stale owned routes are deleted, so routes that stay never drop.
@@ -67,4 +75,4 @@ cd ansible/roles/static_routes
 molecule test
 ```
 
-Needs `molecule-plugins[docker]` and a Docker host that allows privileged systemd containers (`NET_ADMIN` for `ip route`). The instance is `static-routes-debian12`, using `geerlingguy/docker-debian12-ansible` pinned by digest in `molecule/default/molecule.yml`; change the digest there to test another image. The scenario covers: install of two routes, shrinking the list (stale route removed, kept and foreign routes survive), empty list (unit and owned routes removed), and rejection of an invalid route.
+Needs `molecule-plugins[docker]` and a Docker host that allows privileged systemd containers (`NET_ADMIN` for `ip route`). The instance is `static-routes-molecule`, using `geerlingguy/docker-debian12-ansible` pinned by digest in `molecule/default/molecule.yml`; change the digest there to test another image. The scenario covers: install of two routes, shrinking the list (stale route removed, kept and foreign routes survive), empty list (unit and owned routes removed), and rejection of invalid lists (non-IP gateway, octet out of range, prefix out of range, host bits set, duplicate destination).

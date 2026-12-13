@@ -43,6 +43,7 @@ apps_backup_nextcloud_maintenance: false
 
 nextcloud_enabled: true
 nextcloud_version: ""
+nextcloud_subdomain: nextcloud
 # Changing the Postgres major version is a dump/restore, not a tag change.
 # Note: official postgres:18+ images move PGDATA to a versioned path under /var/lib/postgresql,
 # so update the .../nextcloud/db bind mount before upgrading to 18+.

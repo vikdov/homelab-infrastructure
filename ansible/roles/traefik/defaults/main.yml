@@ -51,6 +51,12 @@ traefik_rate_limit_burst: 200
 traefik_inflight_enabled: false
 traefik_inflight_amount: 100 # concurrent requests per source
 
+# CIDRs allowed to use routers that skip Authelia (internal_bypass_auth: true).
+# Use the address Traefik sees: with a Tailscale subnet router that is the net LXC's
+# LAN IP (SNAT), plus the LAN if you want it to work at home without Tailscale.
+traefik_internal_allowed_sources: []
+# per service: internal_bypass_auth: false
+
 # --- Routing ----------------------------------------------------------------
 # - name: str                         -> https://<name>.<traefik_domain>
 #   upstream: http(s)://host[:port]

@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 # Dynamic configuration (file provider, watched: no restart needed).
-{% set has_middlewares = (traefik_secure_headers_enabled | bool) or (traefik_authelia_enabled | bool) or (traefik_rate_limit_enabled | bool) or (traefik_inflight_enabled | bool) %}
+{% set has_middlewares = (traefik_secure_headers_enabled | bool) or (traefik_authelia_enabled | bool) or (traefik_rate_limit_enabled | bool) or (traefik_inflight_enabled | bool) or (traefik_internal_allowed_sources | length > 0) %}
 tls:
   options:
     default:
@@ -32,6 +32,11 @@ http:
       inFlightReq:
         amount: {{ traefik_inflight_amount | int }}
 {% endif %}
+{% if traefik_internal_allowed_sources | length > 0 %}
+    internal-only:
+      ipAllowList:
+        sourceRange: {{ traefik_internal_allowed_sources | to_json }}
+{% endif %}
 {% if traefik_authelia_enabled | bool %}
     authelia:
       forwardAuth:
@@ -42,19 +47,30 @@ http:
 {% endif %}
   routers:
 {% for svc in traefik_services %}
+{% set hosts = svc.hosts | default([svc.name ~ '.' ~ traefik_domain], true) %}
+{% set rule = 'Host(`' ~ (hosts | join('`) || Host(`')) ~ '`)' %}
 {% set chain = ((['secure-headers'] if ((traefik_secure_headers_enabled | bool) and (svc.secure_headers | default(true) | bool)) else []) + (svc.middlewares | default([]))) %}
+{% if svc.internal_bypass_auth | default(false) | bool %}
+{% set internal_chain = (['secure-headers'] if ('secure-headers' in chain) else []) + ['internal-only'] + (svc.middlewares | default([]) | reject('equalto', 'authelia') | list) %}
+{% else %}
+{% set internal_chain = chain %}
+{% endif %}
     {{ svc.name }}:
-      rule: "Host(`{{ svc.name }}.{{ traefik_domain }}`)"
+      rule: "{{ rule }}"
       entryPoints: [websecure]
       service: {{ svc.name }}
-{% if chain | length > 0 %}
-      middlewares: {{ chain | to_json }}
+{% if internal_chain | length > 0 %}
+      middlewares: {{ internal_chain | to_json }}
 {% endif %}
-      tls: {}
+      tls:
+        certResolver: le
+        domains:
+          - main: "{{ traefik_domain }}"
+            sans: ["*.{{ traefik_domain }}"]
 {% if svc.public | default(false) | bool %}
     {{ svc.name }}-public:
       # Plain-HTTP loopback entrypoint used by cloudflared (TLS ends at Cloudflare).
-      rule: "Host(`{{ svc.name }}.{{ traefik_domain }}`)"
+      rule: "{{ rule }}"
       entryPoints: [tunnel]
       service: {{ svc.name }}
 {% if chain | length > 0 %}

@@ -1,6 +1,6 @@
 ---
 galaxy_info:
-  author: homelab
+  author: vikdov
   description: Install Tailscale from the official apt repository and run it as a subnet router.
   license: MIT
   min_ansible_version: "2.15"

@@ -93,6 +93,9 @@ authelia_session_remember_me: 1M
 # Domains the proxy must NOT put behind Authelia (Vaultwarden clients can't do SSO).
 authelia_bypass_domains:
   - "vault.{{ identity_domain }}"
+# Optional IPv4/CIDR allowlist applied to the authelia_bypass_domains rule (ANDed with domain).
+# Empty list = bypass from any network. Set site CIDRs in homelab-private.
+authelia_bypass_networks: []
 # Source of truth is Ansible. Format:
 #   name: {displayname, email, password (argon2id hash), groups: []}
 authelia_users: {}

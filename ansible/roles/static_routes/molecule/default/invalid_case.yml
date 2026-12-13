@@ -1,0 +1,23 @@
+---
+# Expects the role to fail validation for bad_case.routes with a message containing bad_case.expect.
+- name: "Case: {{ bad_case.name }}"
+  block:
+    - name: Apply the bad route list
+      ansible.builtin.set_fact:
+        static_routes_list: "{{ bad_case.routes }}"
+
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: static_routes
+
+    - name: Must not be reached
+      ansible.builtin.fail:
+        msg: "role accepted an invalid route list ({{ bad_case.name }})"
+  rescue:
+    - name: Failure came from the validation
+      ansible.builtin.assert:
+        # The per-route check loops, so its message is in the per-item results.
+        that: >-
+          bad_case.expect in
+          ((ansible_failed_result.results | default([ansible_failed_result])) | map(attribute='msg') | join(' '))
+        quiet: true

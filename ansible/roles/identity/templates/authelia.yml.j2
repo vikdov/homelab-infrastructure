@@ -27,6 +27,12 @@ access_control:
 {% for d in authelia_bypass_domains %}
         - {{ d | to_json }}
 {% endfor %}
+{% if authelia_bypass_networks | length > 0 %}
+      networks:
+{% for n in authelia_bypass_networks %}
+        - {{ n | to_json }}
+{% endfor %}
+{% endif %}
       policy: bypass
 {% endif %}
     - domain: {{ ('*.' ~ identity_domain) | to_json }}

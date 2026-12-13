@@ -26,6 +26,14 @@
           immich_postgres_image | length > 0 and
           immich_postgres_image is not search('[<>\s]')
         )
+      - >-
+        not nextcloud_enabled | bool or
+        (
+          nextcloud_subdomain | string is match(apps_subdomain_re) and
+          nextcloud_version | string is match(apps_nc_version_re) and
+          nextcloud_admin_password | length > 0 and
+          nextcloud_admin_password is not search("'")
+        )
     fail_msg: >-
       Set a valid hostname apps_domain, a non-wildcard and non-loopback IPv4 apps_bind,
       apps_edge_proxies (IPv4 list), apps_firewall_allowed_sources (IPv4 list, non-empty when the
@@ -35,6 +43,7 @@
     quiet: true
   vars:
     apps_domain_re: '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+    apps_subdomain_re: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
     # No leading zeros: iptables (inet_aton) would read "010" as octal.
     apps_ipv4_re: '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'
     apps_nc_version_re: '^[0-9]+(\.[0-9]+){2}$'

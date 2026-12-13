@@ -86,22 +86,26 @@
           - "'198.51.100.0/24' not in static_routes_verify__after.stdout"
           - "'192.0.2.0/24 via ' ~ static_routes_verify__gw in static_routes_verify__after.stdout"
 
-    - name: An invalid route is rejected
-      block:
-        - name: Apply a broken route list
-          ansible.builtin.set_fact:
-            static_routes_list:
-              - to: "10.0.0.0/8"
-                via: "not-an-ip"
-                dev: eth0
-        - name: Run the role
-          ansible.builtin.include_role:
-            name: static_routes
-        - name: Must not be reached
-          ansible.builtin.fail:
-            msg: role accepted an invalid route
-      rescue:
-        - name: Failure came from the validation
-          ansible.builtin.assert:
-            # the validation task loops, so the real message is in the per-item results
-            that: "'Invalid route' in (ansible_failed_result.results | map(attribute='msg') | join(' '))"
+    - name: Invalid route lists are rejected before anything changes
+      ansible.builtin.include_tasks: invalid_case.yml
+      loop:
+        - name: non-IP gateway
+          routes: [{ to: 10.0.0.0/8, via: not-an-ip, dev: eth0 }]
+          expect: Invalid route
+        - name: octet out of range
+          routes: [{ to: 999.0.0.0/8, via: 10.0.0.1, dev: eth0 }]
+          expect: Invalid route
+        - name: prefix length out of range
+          routes: [{ to: 10.0.0.0/33, via: 10.0.0.1, dev: eth0 }]
+          expect: Invalid route
+        - name: host bits set
+          routes: [{ to: 10.0.0.5/8, via: 10.0.0.1, dev: eth0 }]
+          expect: Invalid route
+        - name: duplicate destination
+          routes:
+            - { to: 10.0.0.0/8, via: 10.0.0.1, dev: eth0 }
+            - { to: 10.0.0.0/8, via: 10.0.0.2, dev: eth0 }
+          expect: duplicate
+      loop_control:
+        loop_var: bad_case
+        label: "{{ bad_case.name }}"
