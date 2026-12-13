@@ -1,0 +1,88 @@
+---
+- name: Require a non-placeholder admin password
+  ansible.builtin.assert:
+    that:
+      - grafana_admin_password | length > 0
+      - grafana_admin_password != 'REPLACE-WITH-LONG-RANDOM-PASSWORD'
+    fail_msg: Set grafana_admin_password (vault_grafana_admin_password in vault.yml) before running this role.
+    quiet: true
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy settings (environment file with the admin password)
+  ansible.builtin.template:
+    src: homelab.env.j2
+    dest: /etc/grafana/homelab.env
+    owner: root
+    group: grafana
+    mode: "0640"
+  diff: false
+  notify: Restart grafana
+
+- name: Create systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/grafana-server.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Load the settings file into the service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/grafana-server.service.d/homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible
+      [Service]
+      EnvironmentFile=/etc/grafana/homelab.env
+  notify: Restart grafana
+
+- name: Provision datasources
+  ansible.builtin.template:
+    src: datasources.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/homelab.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart grafana
+
+- name: Provision the dashboard provider
+  ansible.builtin.template:
+    src: dashboards.yaml.j2
+    dest: /etc/grafana/provisioning/dashboards/homelab.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart grafana
+
+- name: Community dashboards
+  ansible.builtin.import_tasks: dashboards.yml
+  tags: [grafana_dashboards]
+
+- name: Enable and start Grafana
+  ansible.builtin.systemd_service:
+    name: grafana-server
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Grafana is healthy
+  ansible.builtin.uri:
+    url: "http://{{ grafana_listen_ip }}:{{ grafana_http_port }}/api/health"
+    status_code: 200
+  register: grafana_health
+  until: grafana_health.status == 200
+  retries: 20
+  delay: 5
+  changed_when: false

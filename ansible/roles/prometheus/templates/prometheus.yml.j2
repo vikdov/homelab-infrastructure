@@ -1,0 +1,119 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: {{ prometheus_scrape_interval }}
+  evaluation_interval: {{ prometheus_scrape_interval }}
+  external_labels:
+    site: homelab
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["{{ prometheus_alertmanager_address }}"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["{{ prometheus_listen_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["{{ prometheus_alertmanager_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+
+  - job_name: loki
+    static_configs:
+      - targets: ["{{ prometheus_loki_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["{{ prometheus_grafana_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+
+  - job_name: blackbox
+    static_configs:
+      - targets: ["{{ prometheus_blackbox_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["{{ prometheus_alloy_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+{% if prometheus_gatus_enabled | bool %}
+
+  - job_name: gatus
+    static_configs:
+      - targets: ["{{ prometheus_gatus_address }}"]
+        labels:
+          host: "{{ inventory_hostname }}"
+          tier: core
+{% endif %}
+
+  # One target per Proxmox guest (LXC + VM, running or not). `tier` separates the always-on guests
+  # (alerted on) from the on-demand ones (k3s, apps, scratch), which are expected to be down at times.
+  - job_name: node
+    static_configs:
+{% for h in ((groups.get('proxmox_all_lxc', [])) + (groups.get('proxmox_all_qemu', []))) | unique | sort %}
+      - targets: ["{{ prometheus_scrape_addresses[h] | default(hostvars[h].ansible_host) }}:{{ prometheus_node_exporter_port }}"]
+        labels:
+          host: "{{ h }}"
+          tier: "{{ 'core' if h in (groups.get('proxmox_pool_core', [])) else 'ondemand' }}"
+{% endfor %}
+
+{% if prometheus_pve_targets | length > 0 %}
+  - job_name: pve
+    metrics_path: /pve
+    params:
+      module: [default]
+      cluster: ["1"]
+      node: ["1"]
+    static_configs:
+      - targets: {{ prometheus_pve_targets | to_json }}
+        labels:
+          tier: core
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ prometheus_pve_exporter_address }}"
+
+{% endif %}
+{% for probe in prometheus_probes + (prometheus_extra_probes | default([])) %}
+  - job_name: "probe_{{ probe.name }}"
+    metrics_path: /probe
+    params:
+      module: ["{{ probe.module }}"]
+    static_configs:
+      - targets: {{ probe.targets | to_json }}
+        labels:
+          tier: core
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ prometheus_blackbox_address }}"
+
+{% endfor %}
+{% if prometheus_extra_jobs | default([]) | length > 0 %}
+{{ prometheus_extra_jobs | to_nice_yaml(indent=2) | indent(2, true) }}
+{% endif %}

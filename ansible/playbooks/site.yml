@@ -1,0 +1,32 @@
+---
+# Dependency order:
+# pve → bootstrap → net → pbs → edge → identity → apps → restic → mon
+- name: 1. PVE host settings (TUN passthrough & host node_exporter)
+  import_playbook: pve.yml
+
+- name: 2. Bootstrap running guests (users, SSH, firewall, guest node_exporter)
+  import_playbook: bootstrap.yml
+
+- name: 3. Net guest (static routes, Pi-hole DNS, Tailscale)
+  import_playbook: net.yml
+
+- name: 4. Proxmox Backup Server
+  import_playbook: pbs.yml
+
+- name: 5. Edge guest (static routes, Traefik, cloudflared)
+  import_playbook: edge.yml
+
+- name: 6. Identity guest (Docker, Vaultwarden, Authelia, DB dump script)
+  import_playbook: identity.yml
+
+- name: 7. Apps guest (Docker, Nextcloud, Immich)
+  import_playbook: apps.yml
+
+- name: 8. Offsite backups (Restic clients & maintainer)
+  import_playbook: restic.yml
+
+- name: 9. Nginx web server (static web page server)
+  import_playbook: web.yml
+
+- name: 10. Monitoring stack & guest Alloy log agents
+  import_playbook: mon.yml

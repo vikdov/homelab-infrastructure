@@ -1,0 +1,61 @@
+---
+- name: Install Alloy
+  ansible.builtin.apt:
+    name: alloy
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allow Alloy to read the journal (and any extra log groups)
+  ansible.builtin.user:
+    name: alloy
+    groups: "{{ ['systemd-journal'] + alloy_extra_groups }}"
+    append: true
+  notify: Restart alloy
+
+# `alloy fmt` catches syntax/parse errors before restarting; component-level errors
+# still surface via the readiness check below.
+- name: Deploy Alloy configuration
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: alloy
+    mode: "0640"
+    validate: /usr/bin/alloy fmt %s
+  notify: Restart alloy
+
+- name: Deploy service settings
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/default/alloy
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Enable and start Alloy
+  ansible.builtin.systemd_service:
+    name: alloy
+    enabled: true
+    state: started
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Alloy's HTTP endpoint
+  ansible.builtin.uri:
+    url: "http://{{ alloy_listen_address }}/-/ready"
+    status_code: 200
+  register: alloy_ready
+  until: alloy_ready.status == 200
+  retries: 12
+  delay: 5
+  changed_when: false
+
+- name: Verify Loki is reachable from this guest
+  ansible.builtin.wait_for:
+    host: "{{ alloy_loki_url | urlsplit('hostname') }}"
+    port: "{{ alloy_loki_url | urlsplit('port') or (443 if (alloy_loki_url | urlsplit('scheme')) == 'https' else 80) }}"
+    timeout: 10
+  when: not ansible_check_mode

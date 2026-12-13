@@ -1,0 +1,52 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Gatus health dashboard
+Documentation=https://github.com/TwiN/gatus
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gatus
+Group=gatus
+Environment=GATUS_CONFIG_PATH=/etc/gatus/config.yaml
+Environment=GOMEMLIMIT={{ gatus_gomemlimit }}
+WorkingDirectory=/var/lib/gatus
+ExecStart=/usr/local/bin/gatus
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+MemoryMax={{ gatus_memory_max }}
+
+# Hardening. Check with `systemd-analyze security gatus` after a change.
+# No capabilities: ICMP (icmp:// endpoints) is not available, use HTTP, TCP or DNS checks.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gatus
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+# AF_NETLINK is needed by Go's net package to enumerate interfaces.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

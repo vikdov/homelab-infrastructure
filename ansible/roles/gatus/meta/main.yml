@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: vikdov
+  role_name: gatus
+  description: Gatus status page and endpoint health checks (locally built release binary)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+  galaxy_tags: [gatus, monitoring, statuspage]
+dependencies: []

@@ -1,0 +1,61 @@
+---
+prometheus_listen_address: "{{ ansible_host }}:9090"
+prometheus_scrape_interval: 30s
+prometheus_retention_time: 15d
+prometheus_retention_size: 8GB
+# Soft memory target for the Go runtime (the whole mon stack shares 1.5 GB).
+prometheus_gomemlimit: 300MiB
+# systemd cgroup limits: MemoryHigh throttles/reclaims above the soft limit; MemoryMax is a hard cap
+# that OOM-kills only this unit rather than another process in the container.
+prometheus_memory_high: 400M
+prometheus_memory_max: 512M
+
+# Other components of the stack (all on this host by default).
+prometheus_alertmanager_address: "{{ ansible_host }}:9093"
+prometheus_loki_address: "{{ loki_listen_ip | default(ansible_host) }}:{{ loki_http_port | default(3100) }}"
+prometheus_grafana_address: "{{ ansible_host }}:3000"
+prometheus_alloy_address: "{{ ansible_host }}:12345"
+prometheus_gatus_address: "{{ ansible_host }}:8080"
+prometheus_blackbox_address: "{{ blackbox_exporter_listen_address | default('127.0.0.1:9115') }}"
+prometheus_pve_exporter_address: "{{ pve_exporter_listen_address | default('127.0.0.1:9221') }}"
+prometheus_gatus_enabled: "{{ gatus_enabled | default(false) }}"
+
+# Proxmox hosts scraped through the PVE exporter. 10.10.10.1 is the PVE host as seen from the infra VNet.
+prometheus_pve_targets:
+  - 10.10.10.1
+
+prometheus_extra_probes: []
+prometheus_extra_jobs: []
+
+# node_exporter port on every guest (bootstrap_node_exporter_port).
+prometheus_node_exporter_port: "{{ bootstrap_node_exporter_port | default(9100) }}"
+
+# Guests with several NICs: scrape the address on a VNet that mon can reach with a SYMMETRIC path.
+# Scraping a guest's LAN address would be source-NATed by the PVE host, and the guest firewall
+# ("node_exporter from mon") would drop it once the firewall is enabled.
+#   net:  10.10.10.2 (infra, same L2 as mon)
+#   edge: 10.10.20.2 (dmz; edge needs the static route from host_vars/edge for the reply path)
+prometheus_scrape_addresses: {}
+
+# Inventory host that runs Pi-hole (DNS probe target).
+prometheus_dns_host: net
+
+# Synthetic checks run by blackbox_exporter: { name, module, targets[] }
+prometheus_probes:
+  - name: dns
+    module: dns_resolve
+    targets:
+      - >-
+        {{ prometheus_scrape_addresses[prometheus_dns_host]
+        | default(hostvars[prometheus_dns_host].ansible_host) }}:53
+  - name: monitoring_stack
+    module: http_2xx
+    targets:
+      - "http://{{ prometheus_listen_address }}/-/healthy"
+      - "http://{{ prometheus_alertmanager_address }}/-/healthy"
+      - "http://{{ prometheus_grafana_address }}/api/health"
+      - "http://{{ prometheus_loki_address }}/ready"
+  - name: pve_ui
+    module: http_2xx_insecure
+    targets:
+      - "https://{{ prometheus_pve_targets | first }}:8006/"

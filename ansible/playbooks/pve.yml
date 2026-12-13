@@ -48,10 +48,6 @@
 - name: PVE | node_exporter on the host
   hosts: proxmox_nodes
   gather_facts: false
-  vars:
-    # Prefer a specific address (e.g. "10.10.10.1:9100") over all interfaces; ":9100" relies on a
-    # host firewall rule that restricts the port to the monitoring host.
-    pve_node_exporter_listen: ":9100"
   tasks:
     - name: Install node exporter
       ansible.builtin.apt:

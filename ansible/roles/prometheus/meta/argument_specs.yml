@@ -1,0 +1,15 @@
+---
+argument_specs:
+  main:
+    short_description: Prometheus server (Debian package)
+    options:
+      prometheus_listen_address:
+        type: str
+        description: host:port to bind; the host part must be an IP literal.
+      prometheus_scrape_interval:
+        type: str
+      prometheus_retention_size:
+        type: str
+      prometheus_pve_targets:
+        type: list
+        elements: str

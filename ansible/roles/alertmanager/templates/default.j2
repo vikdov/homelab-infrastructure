@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+# --cluster.listen-address= (empty) disables HA clustering, which a single instance does not need.
+ARGS="--config.file=/etc/prometheus/alertmanager.yml --storage.path=/var/lib/prometheus/alertmanager --web.listen-address={{ alertmanager_listen_address }} --cluster.listen-address="

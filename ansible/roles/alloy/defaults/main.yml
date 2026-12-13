@@ -1,0 +1,15 @@
+---
+alloy_monitoring_host: mon
+alloy_loki_url: >-
+  http://{{ hostvars[alloy_monitoring_host].ansible_host }}:{{
+  hostvars[alloy_monitoring_host].loki_http_port | default(3100) }}/loki/api/v1/push
+# Alloy's HTTP server (UI, /metrics, /-/ready). Prometheus scrapes it on mon only;
+# the Alloy play for other guests overrides this to loopback.
+alloy_listen_address: "{{ ansible_host }}:12345"
+alloy_journal_max_age: 12h
+# Soft memory target; keep it low on small containers.
+alloy_gomemlimit: 96MiB
+# Extra supplementary groups for the alloy user (e.g. ["adm"] when tailing files in /var/log).
+alloy_extra_groups: []
+# Extra River configuration appended verbatim (e.g. file log sources for Pi-hole or Traefik).
+alloy_extra_config: ""

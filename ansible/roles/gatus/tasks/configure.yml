@@ -1,0 +1,66 @@
+---
+- name: Validate rendered Gatus configuration
+  vars:
+    _gatus_cfg: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | from_yaml }}"
+  ansible.builtin.assert:
+    that:
+      - _gatus_cfg is mapping
+      - "'web' in _gatus_cfg and 'storage' in _gatus_cfg and 'endpoints' in _gatus_cfg"
+      - _gatus_cfg.endpoints | length > 0
+      - >-
+        _gatus_cfg.endpoints | selectattr('name', 'undefined') | list | length == 0
+        and _gatus_cfg.endpoints | selectattr('url', 'undefined') | list | length == 0
+        and _gatus_cfg.endpoints | selectattr('conditions', 'undefined') | list | length == 0
+      - >-
+        (gatus_allow_visible_details | bool) or (
+          (_gatus_cfg.endpoints | map(attribute='ui', default={})
+            | selectattr('hide-hostname', 'ne', true) | list | length == 0)
+          and (_gatus_cfg.endpoints | map(attribute='ui', default={})
+            | selectattr('hide-url', 'ne', true) | list | length == 0)
+          and (_gatus_cfg.endpoints | map(attribute='ui', default={})
+            | selectattr('hide-conditions', 'ne', true) | list | length == 0)
+          and (_gatus_cfg.endpoints | map(attribute='ui', default={})
+            | selectattr('hide-errors', 'ne', true) | list | length == 0)
+          )
+    fail_msg: Rendered /etc/gatus/config.yaml failed structural or hide-* privacy validation.
+    quiet: true
+
+- name: Deploy the configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/gatus/config.yaml
+    owner: root
+    group: gatus
+    mode: "0640"
+  notify: Restart gatus
+
+- name: Deploy the systemd unit
+  ansible.builtin.template:
+    src: gatus.service.j2
+    dest: /etc/systemd/system/gatus.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart gatus
+
+# Flush before "started": on a first run the handler performs the single start.
+- name: Apply restarts before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Gatus
+  ansible.builtin.systemd_service:
+    name: gatus
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Wait until Gatus answers
+  ansible.builtin.uri:
+    url: "http://{{ gatus_listen_ip }}:{{ gatus_port }}/health"
+    status_code: 200
+  register: gatus_health
+  until: gatus_health.status == 200
+  retries: 12
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode

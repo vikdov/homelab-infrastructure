@@ -1,0 +1,13 @@
+---
+pve_exporter_version: "3.12.0"
+pve_exporter_listen_address: 127.0.0.1:9221
+# Terraform (00-bootstrap) creates `monitoring@pve` with PVEAuditor and a token called `api`.
+# privileges_separation is false there, so the token inherits the user's ACL.
+pve_exporter_user: monitoring@pve
+pve_exporter_token_name: api
+# Required (vault).
+pve_exporter_token_value: ""
+# Verify PVE TLS certificate by default; override to false in host_vars when using PVE's self-signed cert.
+pve_exporter_verify_ssl: true
+# Optional PVE host/IP to probe via /pve during role verification (defaults to first prometheus_pve_targets entry).
+pve_exporter_verify_target: "{{ (prometheus_pve_targets | default([])) | first | default('') }}"

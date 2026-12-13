@@ -1,0 +1,67 @@
+---
+- name: Install Loki
+  ansible.builtin.apt:
+    name: loki
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create data directory
+  ansible.builtin.file:
+    path: "{{ loki_data_dir }}"
+    state: directory
+    owner: loki
+    group: nogroup
+    mode: "0750"
+
+- name: Deploy Loki configuration
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: /etc/loki/config.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/loki -config.file=%s -verify-config
+  notify: Restart loki
+
+- name: Create systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/loki.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Limit memory usage
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/loki.service.d/memory.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible
+      [Service]
+      Environment=GOMEMLIMIT={{ loki_gomemlimit }}
+      MemoryHigh={{ loki_memory_high }}
+      MemoryMax={{ loki_memory_max }}
+  notify: Restart loki
+
+- name: Enable and start Loki
+  ansible.builtin.systemd_service:
+    name: loki
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Loki is ready (it needs ~15 s after start)
+  ansible.builtin.uri:
+    url: "http://{{ loki_listen_ip }}:{{ loki_http_port }}/ready"
+    status_code: 200
+  register: loki_ready
+  until: loki_ready.status == 200
+  retries: 20
+  delay: 5
+  changed_when: false

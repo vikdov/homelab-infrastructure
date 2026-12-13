@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: vikdov
+  role_name: blackbox_exporter
+  description: Blackbox exporter from the Debian package
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

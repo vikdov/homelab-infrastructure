@@ -1,0 +1,98 @@
+---
+- name: Require a non-placeholder API token secret
+  ansible.builtin.assert:
+    that:
+      - pve_exporter_token_value | length > 0
+      - pve_exporter_token_value != 'REPLACE-WITH-PVE-TOKEN-SECRET'
+    fail_msg: Set pve_exporter_token_value (vault_pve_token_value in the encrypted vault.yml) before running this role.
+    quiet: true
+
+- name: Install Python venv and packaging support
+  ansible.builtin.apt:
+    name:
+      - python3-venv
+      - python3-packaging
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create service group
+  ansible.builtin.group:
+    name: pve-exporter
+    system: true
+
+- name: Create service user
+  ansible.builtin.user:
+    name: pve-exporter
+    group: pve-exporter
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Install the exporter into a virtualenv (version pinned)
+  ansible.builtin.pip:
+    name: "prometheus-pve-exporter=={{ pve_exporter_version }}"
+    virtualenv: /opt/pve-exporter
+    virtualenv_command: python3 -m venv
+  notify: Restart pve exporter
+
+- name: Create config directory
+  ansible.builtin.file:
+    path: /etc/pve-exporter
+    state: directory
+    owner: root
+    group: pve-exporter
+    mode: "0750"
+
+- name: Deploy exporter credentials
+  ansible.builtin.template:
+    src: pve.yml.j2
+    dest: /etc/pve-exporter/pve.yml
+    owner: root
+    group: pve-exporter
+    mode: "0640"
+  no_log: true
+  notify: Restart pve exporter
+
+- name: Deploy systemd unit
+  ansible.builtin.template:
+    src: pve-exporter.service.j2
+    dest: /etc/systemd/system/pve-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pve exporter
+
+- name: Enable and start the exporter
+  ansible.builtin.systemd_service:
+    name: pve-exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply configuration before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for pve-exporter HTTP endpoint
+  ansible.builtin.uri:
+    url: "http://{{ pve_exporter_listen_address }}/metrics"
+    status_code: 200
+  register: pve_exporter_ready
+  until: pve_exporter_ready.status == 200
+  retries: 10
+  delay: 3
+  changed_when: false
+
+- name: Verify the exporter can query Proxmox with the configured token
+  ansible.builtin.uri:
+    url: "http://{{ pve_exporter_listen_address }}/pve?module=default&target={{ pve_exporter_verify_target }}"
+    status_code: 200
+  register: pve_exporter_query
+  until: pve_exporter_query.status == 200
+  retries: 3
+  delay: 3
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - pve_exporter_verify_target | length > 0

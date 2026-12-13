@@ -1,0 +1,61 @@
+---
+# A failed download (grafana.com unreachable, wrong id) must not break the whole run.
+- name: Provision community dashboards
+  vars:
+    grafana_dashboards_staging_dir: /var/cache/grafana-dashboards-staging
+  block:
+    - name: Create dashboard directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - path: "{{ grafana_dashboards_dir }}"
+          group: grafana
+          mode: "0750"
+        - path: "{{ grafana_dashboards_staging_dir }}"
+          group: root
+          mode: "0700"
+
+    - name: Download raw dashboards to staging
+      ansible.builtin.get_url:
+        url: >-
+          https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{
+          item.revision | default('latest') }}/download
+        dest: "{{ grafana_dashboards_staging_dir }}/{{ item.name }}.json"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ grafana_dashboards }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Read staged dashboard JSON
+      ansible.builtin.slurp:
+        src: "{{ grafana_dashboards_staging_dir }}/{{ item.name }}.json"
+      register: grafana_staged_dashboards
+      loop: "{{ grafana_dashboards }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: not ansible_check_mode
+
+    - name: Render dashboards with provisioned datasource UIDs
+      vars:
+        dashboard_text: "{{ item.content | b64decode }}"
+      ansible.builtin.copy:
+        dest: "{{ grafana_dashboards_dir }}/{{ item.item.name }}.json"
+        owner: root
+        group: grafana
+        mode: "0640"
+        content: >-
+          {%- set ns = namespace(text=dashboard_text) -%}
+          {%- for ds in (grafana_dashboard_datasources | dict2items) -%}
+          {%- set ns.text = ns.text | regex_replace('[$][{]' ~ ds.key ~ '[}]', ds.value) -%}
+          {%- endfor -%}
+          {{ ns.text }}
+      loop: "{{ grafana_staged_dashboards.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: not ansible_check_mode

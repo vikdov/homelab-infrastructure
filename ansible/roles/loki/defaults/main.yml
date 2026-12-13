@@ -1,0 +1,10 @@
+---
+# Ensure Grafana and local Alloy use {{ loki_listen_ip }} (or set this to 0.0.0.0)
+loki_listen_ip: "{{ ansible_host }}"
+loki_http_port: 3100
+loki_data_dir: /var/lib/loki
+loki_retention_period: 336h
+loki_gomemlimit: 256MiB
+loki_wal_replay_memory_ceiling: 150MB
+loki_memory_high: 320M
+loki_memory_max: 400M

@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: vikdov
+  role_name: alloy
+  description: Grafana Alloy shipping the systemd journal to Loki
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies:
+  - role: grafana_repo

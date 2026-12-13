@@ -1,0 +1,15 @@
+---
+alertmanager_listen_address: 127.0.0.1:9093
+# Notification receivers (raw Alertmanager syntax). Keep secrets in the vault, e.g.:
+#   - name: telegram
+#     telegram_configs:
+#       - bot_token: "{{ vault_telegram_bot_token }}"
+#         chat_id: 123456789
+alertmanager_receivers:
+  - name: default
+alertmanager_critical_receiver: default
+# Receiver for the always-firing Watchdog alert. "null" drops it; point it at a dead-man's-switch webhook.
+alertmanager_watchdog_receiver: "null"
+alertmanager_watchdog_repeat_interval: 5m
+alertmanager_critical_repeat_interval: 1h
+alertmanager_repeat_interval: 12h

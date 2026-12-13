@@ -1,0 +1,34 @@
+---
+blackbox_exporter_listen_address: 127.0.0.1:9115
+blackbox_exporter_modules:
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+  http_2xx_insecure:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      tls_config:
+        insecure_skip_verify: true
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+  dns_resolve:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: debian.org
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: [".+"]
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false

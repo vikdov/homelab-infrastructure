@@ -1,0 +1,64 @@
+---
+argument_specs:
+  main:
+    short_description: Gatus status page (locally built binary, hardened systemd unit)
+    description:
+      - Requires gathered facts when gatus_arch is auto.
+    options:
+      gatus_enabled:
+        type: bool
+        default: false
+        description: Install and run Gatus; when false, stop and disable an existing service.
+      gatus_version:
+        type: str
+        default: "5.38.0"
+        description: Exact Gatus release (no leading "v"); selects files/gatus-<version>-linux-<arch>.
+      gatus_arch:
+        type: str
+        default: auto
+        choices: [auto, amd64, arm64]
+        description: Binary architecture; auto derives it from ansible_architecture.
+      gatus_binary_sha256:
+        type: dict
+        description: Expected sha256 of the local binary, keyed by architecture.
+      gatus_keep_versions:
+        type: int
+        default: 2
+        description: Installed versions kept under /opt/gatus (active + rollback).
+      gatus_listen_ip:
+        type: str
+        description: Specific IPv4 address to bind (0.0.0.0 is refused).
+      gatus_port:
+        type: int
+        default: 8080
+        description: Listen port.
+      gatus_gomemlimit:
+        type: str
+        default: 64MiB
+        description: GOMEMLIMIT (soft Go heap target).
+      gatus_memory_max:
+        type: str
+        default: 128M
+        description: systemd MemoryMax (hard cgroup ceiling), or infinity.
+      gatus_metrics_enabled:
+        type: bool
+        default: true
+        description: Serve Prometheus metrics on /metrics.
+      gatus_default_interval:
+        type: str
+        default: 60s
+        description: Check interval for endpoints that set none.
+      gatus_endpoints:
+        type: list
+        elements: dict
+        description: Gatus endpoints in raw Gatus syntax (name, url and conditions are required).
+      gatus_endpoint_ui:
+        type: dict
+        description: Per-endpoint ui settings enforced on every endpoint.
+      gatus_allow_visible_details:
+        type: bool
+        default: false
+        description: Permit gatus_endpoint_ui without the four hide-* flags (internal-only instances).
+      gatus_ui:
+        type: dict
+        description: Top-level Gatus ui block.

@@ -1,0 +1,85 @@
+---
+- name: Service group
+  ansible.builtin.group:
+    name: gatus
+    system: true
+
+- name: Service user
+  ansible.builtin.user:
+    name: gatus
+    group: gatus
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "/opt/gatus/{{ gatus_version }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - { path: /opt/gatus, owner: root, group: root, mode: "0755" }
+    - { path: /etc/gatus, owner: root, group: gatus, mode: "0750" }
+    - { path: /var/lib/gatus, owner: gatus, group: gatus, mode: "0750" }
+  loop_control:
+    label: "{{ item.path }}"
+
+# Fail closed: the binary shipped to the host must be the one whose hash is pinned.
+- name: The local binary exists and matches the pinned checksum
+  vars:
+    gatus_local_path: "{{ role_path }}/files/{{ gatus_binary_name }}"
+  ansible.builtin.assert:
+    that:
+      - gatus_local_path is file
+      - >-
+        (lookup('ansible.builtin.file', gatus_local_path, rstrip=false) | hash('sha256'))
+        == (gatus_binary_sha256[gatus_arch_effective] | lower)
+    fail_msg: >-
+      roles/gatus/files/{{ gatus_binary_name }} is missing or does not match gatus_binary_sha256.
+      Build the upstream v{{ gatus_version }} tag again (see the role README) and update the checksum.
+    quiet: true
+
+# Versioned directory + symlink: changing gatus_version upgrades, and a rollback is one variable.
+- name: Install the binary
+  ansible.builtin.copy:
+    src: "{{ gatus_binary_name }}"
+    dest: "/opt/gatus/{{ gatus_version }}/gatus"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart gatus
+
+- name: Point /usr/local/bin/gatus at this version
+  ansible.builtin.file:
+    src: "/opt/gatus/{{ gatus_version }}/gatus"
+    dest: /usr/local/bin/gatus
+    state: link
+    force: true
+  notify: Restart gatus
+
+- name: List installed versions
+  ansible.builtin.find:
+    paths: /opt/gatus
+    file_type: directory
+    patterns: "^[0-9]+[.][0-9]+[.][0-9]+$"
+    use_regex: true
+  register: gatus_installed
+
+# Keep the active version plus (gatus_keep_versions - 1) most recent others for rollback.
+- name: Remove versions outside the retention window
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: >-
+    {{ (gatus_installed.files
+        | rejectattr('path', 'equalto', '/opt/gatus/' ~ gatus_version)
+        | sort(attribute='mtime', reverse=true)
+        | list)[(gatus_keep_versions | int) - 1:] }}
+  loop_control:
+    label: "{{ item.path }}"

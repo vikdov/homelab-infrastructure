@@ -1,0 +1,25 @@
+---
+- name: Install APT HTTPS and DEB822 prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - python3-debian
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure Grafana Labs APT repository
+  ansible.builtin.deb822_repository:
+    name: grafana
+    types: deb
+    uris: "{{ grafana_repo_url }}"
+    suites: "{{ grafana_repo_suite }}"
+    components: "{{ grafana_repo_component }}"
+    signed_by: "{{ grafana_repo_gpg_key_url }}"
+    enabled: true
+    state: present
+  notify: Refresh APT cache
+
+- name: Flush handlers to refresh APT cache immediately
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,9 @@
+---
+# Internal values. Not meant to be overridden.
+gatus_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+gatus_arch_effective: >-
+  {{ gatus_arch if gatus_arch != 'auto'
+     else gatus_arch_map.get(ansible_facts.architecture | default(''), 'unsupported') }}
+gatus_binary_name: "gatus-{{ gatus_version }}-linux-{{ gatus_arch_effective }}"
