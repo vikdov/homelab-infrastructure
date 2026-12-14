@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# usage: scripts/vm status | up <stack...> | down <stack...> | only <stack...>
+set -euo pipefail
+action=${1:-status}
+shift || true
+IFS=,
+stacks="$*"
+unset IFS
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+cd "${script_dir}/../ansible"
+exec "${script_dir}/with-secrets.sh" ansible-playbook playbooks/power.yml \
+  -e "power_action=$action" -e "power_stacks=$stacks"
