@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# usage: scripts/tf <stage> <terraform-cmd> [args...]
+set -euo pipefail
+
+stage="${1:?usage: scripts/tf <stage> <terraform-cmd> [args...]}"
+stage="${stage%/}"
+cmd="${2:?missing terraform command}"
+shift 2
+
+repo_root="$(git rev-parse --show-toplevel)"
+private="${HOMELAB_PRIVATE_DIR:-$repo_root/../homelab-private}"
+tf_dir="$repo_root/terraform/$stage"
+common_tfvars="$private/terraform/common.tfvars"
+tfvars="$private/terraform/$stage/terraform.tfvars"
+
+env_file="$private/env.sops.env"
+[[ "$stage" == "00-bootstrap" ]] && env_file="$private/bootstrap.sops.env"
+
+args=()
+case "$cmd" in
+  plan|apply|destroy|import|refresh|console)
+    # later files win, so stage values override common ones
+    [[ -f "$common_tfvars" ]] && args+=("-var-file=$common_tfvars")
+    [[ -f "$tfvars" ]] && args+=("-var-file=$tfvars")
+    if [[ ${#args[@]} -eq 0 ]]; then
+      echo "Missing $tfvars (and no $common_tfvars)" >&2
+      exit 1
+    fi
+    ;;
+esac
+
+# a saved plan already contains its variables (path relative to the stage, or absolute)
+if [[ "$cmd" == apply && $# -gt 0 ]]; then
+  plan="${!#}"
+  [[ "$plan" == /* ]] || plan="$tf_dir/$plan"
+  [[ -f "$plan" ]] && args=()
+fi
+
+exec env HOMELAB_ENV_FILE="$env_file" "$repo_root/scripts/with-secrets.sh" \
+  terraform -chdir="$tf_dir" "$cmd" ${args[@]+"${args[@]}"} "$@"
