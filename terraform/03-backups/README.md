@@ -50,6 +50,7 @@ No modules.
 | <a name="input_proxmox_endpoint"></a> [proxmox\_endpoint](#input\_proxmox\_endpoint) | Proxmox API endpoint | `string` | n/a | yes |
 | <a name="input_proxmox_insecure"></a> [proxmox\_insecure](#input\_proxmox\_insecure) | Skip TLS certificate verification for the Proxmox API | `bool` | `false` | no |
 | <a name="input_storage_id"></a> [storage\_id](#input\_storage\_id) | Storage ID of the PBS entry inside Proxmox. | `string` | `"pbs"` | no |
+| <a name="input_workloads_state"></a> [workloads\_state](#input\_workloads\_state) | n/a | `map` | <pre>{<br/>  "backend": "remote",<br/>  "config": {<br/>    "organization": "Homelab-soyo",<br/>    "workspaces": {<br/>      "name": "02-workloads"<br/>    }<br/>  }<br/>}</pre> | no |
 
 ## Outputs
 
