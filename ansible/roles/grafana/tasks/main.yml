@@ -4,7 +4,7 @@
     that:
       - grafana_admin_password | length > 0
       - grafana_admin_password != 'REPLACE-WITH-LONG-RANDOM-PASSWORD'
-    fail_msg: Set grafana_admin_password (vault_grafana_admin_password in vault.yml) before running this role.
+    fail_msg: Set grafana_admin_password (vault_grafana_admin_password in secrets.sops.yml) before running this role.
     quiet: true
 
 - name: Install Grafana

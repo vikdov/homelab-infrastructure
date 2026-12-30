@@ -13,7 +13,7 @@ Deploys **Nextcloud** and **Immich** as separate Docker Compose projects on a De
 
 ## Configuration
 
-See `ansible/inventory/host_vars/apps/main.yml.example` and `vault.yml.example`.
+See `ansible/inventory.example/host_vars/apps/main.yml` and `secrets.sops.yml.example`.
 
 | Variable                   | Purpose                                                                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,20 +94,28 @@ PostgreSQL major upgrades require a dump and restore, not a tag bump. Official P
 - `backup.sh pre` writes `nextcloud.sql.gz` (`pg_dump`) and `immich.sql.gz` (`pg_dumpall --clean --if-exists`), validating each gzip archive before replacing the previous dump. For an **enabled** app, a missing or stopped database container fails the backup. For a **disabled** app, the dump is taken only if its database container is still running; otherwise it is skipped.
 - `backup.sh post` disables Nextcloud maintenance mode when `apps_backup_nextcloud_maintenance: true`.
 
-In `host_vars/apps/main.yml.example`, live database directories are excluded from restic only while the corresponding app is enabled, making the SQL dumps the primary database backup. When an app is disabled, its database directory is included in the snapshot: this is a valid cold copy if its containers are stopped, but an inconsistent file copy if they are still running. In that case the SQL dump is authoritative.
+By default in `host_vars/apps/main.yml`, restic backs up only irreplaceable off-site state (`<apps_data_root>/backup`, `<apps_data_root>/secrets`, and `<apps_data_root>/nextcloud/html/config`), while Compose files under `/opt/apps` are rebuilt by Ansible and bulk media in `apps_media_root` is handled by local storage / PBS. If you instead switch `restic_paths` to back up the entire `apps_data_root` and `apps_media_root`, live database directories are excluded only while the corresponding app is enabled; when an app is disabled, its live database directory may be snapshotted in an inconsistent state, so always treat the SQL dump as authoritative.
 
 - **Maintenance mode:** Keep `apps_backup_nextcloud_maintenance: false` unless your restic orchestration guarantees `backup.sh post` runs even when the backup fails. If an interrupted backup leaves maintenance mode active, run `/opt/apps/backup.sh post`.
 - **Restore outline:**
-  1. Restore the matching restic snapshot (`apps_data_root`, `apps_media_root`, `/opt/apps`) to the target host so `<apps_data_root>/secrets`, Compose files, and media/app directories are in place before any container initializes. If the snapshot contains a database directory (`nextcloud/db` or `immich-db`, which happens for a disabled app), remove it so the database starts from an empty directory in step 3.
-  2. Provision Docker without starting application stacks by running `ansible-playbook ansible/playbooks/apps.yml --tags docker` (the `always`-tagged secret task preserves the restored secret files).
-  3. Start only the database container (`db` or `database`) against an empty data directory, keeping app/worker containers stopped:
-     `docker compose -f /opt/apps/nextcloud/compose.yaml up -d db` and/or `docker compose -f /opt/apps/immich/compose.yaml up -d database`.
-  4. Restore Nextcloud with `gunzip -c <apps_data_root>/backup/nextcloud.sql.gz | docker compose -f /opt/apps/nextcloud/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U nextcloud nextcloud`. For Immich, `apps-backup.sh` produces a cluster dump using Immich's official `pg_dumpall --clean --if-exists` format; restore it into a fresh PostgreSQL cluster:
-     `gunzip -c <apps_data_root>/backup/immich.sql.gz | docker compose -f /opt/apps/immich/compose.yaml exec -T database psql --dbname=postgres --username=immich`
-     (Note: `DROP ROLE immich` in `pg_dumpall --clean` emits an expected error when connected as `immich`, so do not pass `-v ON_ERROR_STOP=1`; verify the exact restore command and any `search_path` or vector-extension steps against the official docs for your pinned `immich_version` on a disposable host, and re-verify whenever `immich_postgres_image` changes.)
-  5. **Immich excluded folders (verify for your pinned version):** the example excludes `<apps_media_root>/immich/thumbs` and `<apps_media_root>/immich/encoded-video` from restic. Some Immich versions check for a `.immich` marker file in every media folder at startup and refuse to start without it. During your disposable-host rehearsal, confirm whether this applies; if it does, recreate the folders and markers before starting Immich, then regenerate thumbnails and encoded videos with Immich's missing-asset jobs:
-     `install -d <apps_media_root>/immich/thumbs <apps_media_root>/immich/encoded-video && touch <apps_media_root>/immich/thumbs/.immich <apps_media_root>/immich/encoded-video/.immich`
-  6. Run the full playbook (`ansible-playbook ansible/playbooks/apps.yml`) to apply firewall rules, start all remaining containers, and run health checks, then verify logins, files, media, and background jobs.
+
+1. Restore the matching restic snapshot (`<apps_data_root>/backup`, `<apps_data_root>/secrets`, `<apps_data_root>/nextcloud/html/config`) onto the target host before any container initializes, and restore `<apps_media_root>` from local storage / PBS if available. (If restoring from a full-tree snapshot that includes `nextcloud/db` or `immich-db`, remove those directories so the databases start clean in step 3.)
+2. Run `ansible-playbook ansible/playbooks/apps.yml` to provision Docker, firewall rules, `/opt/apps/*/compose.yaml`, and `.env` files (the `always`-tagged secret task preserves the restored files in `<apps_data_root>/secrets`). Because the stacks start automatically on that run, immediately stop them and wipe the freshly initialized empty database directories before loading the SQL dumps:
+
+```sh
+docker compose -f /opt/apps/nextcloud/compose.yaml down
+docker compose -f /opt/apps/immich/compose.yaml down
+rm -rf <apps_data_root>/nextcloud/db <apps_data_root>/immich-db
+```
+
+1. Start only the database container (`db` or `database`) against the empty data directory, keeping app/worker containers stopped:
+   `docker compose -f /opt/apps/nextcloud/compose.yaml up -d db` and/or `docker compose -f /opt/apps/immich/compose.yaml up -d database`.
+2. Restore Nextcloud with `gunzip -c <apps_data_root>/backup/nextcloud.sql.gz | docker compose -f /opt/apps/nextcloud/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U nextcloud nextcloud`. For Immich, `backup.sh` produces a cluster dump using Immich's official `pg_dumpall --clean --if-exists` format; restore it into a fresh PostgreSQL cluster:
+   `gunzip -c <apps_data_root>/backup/immich.sql.gz | docker compose -f /opt/apps/immich/compose.yaml exec -T database psql --dbname=postgres --username=immich`
+   (Note: `DROP ROLE immich` in `pg_dumpall --clean` emits an expected error when connected as `immich`, so do not pass `-v ON_ERROR_STOP=1`; verify the exact restore command and any `search_path` or vector-extension steps against the official docs for your pinned `immich_version` on a disposable host, and re-verify whenever `immich_postgres_image` changes.)
+3. **Immich folder markers (verify for your pinned version):** when `<apps_media_root>/immich/thumbs` and `<apps_media_root>/immich/encoded-video` are excluded or omitted from backups, some Immich versions check for a `.immich` marker file in every media folder at startup and refuse to start without it. During your disposable-host rehearsal, confirm whether this applies; if it does, recreate the folders and markers before starting Immich, then regenerate thumbnails and encoded videos with Immich's missing-asset jobs:
+   `install -d <apps_media_root>/immich/thumbs <apps_media_root>/immich/encoded-video && touch <apps_media_root>/immich/thumbs/.immich <apps_media_root>/immich/encoded-video/.immich`
+4. Run the full playbook (`ansible-playbook ansible/playbooks/apps.yml`) to start all remaining containers and run health checks, then verify logins, files, media, and background jobs. If restoring from off-site state alone without the local media disk, run `occ files:scan --all` in Nextcloud and Immich's offline/missing-asset cleanup to reconcile database records with missing media blobs.
 
 ## Moving the media library
 

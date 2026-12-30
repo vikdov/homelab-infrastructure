@@ -13,13 +13,6 @@
         not apps_firewall_enabled | bool or
         apps_firewall_allowed_sources | reject('match', apps_ipv4_re) | list | length == 0
       - >-
-        not nextcloud_enabled | bool or
-        (
-          nextcloud_version | string is match(apps_nc_version_re) and
-          nextcloud_admin_password | length > 0 and
-          nextcloud_admin_password is not search("'")
-        )
-      - >-
         not immich_enabled | bool or
         (
           immich_version | string is match(apps_immich_version_re) and

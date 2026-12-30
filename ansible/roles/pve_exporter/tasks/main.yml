@@ -4,7 +4,9 @@
     that:
       - pve_exporter_token_value | length > 0
       - pve_exporter_token_value != 'REPLACE-WITH-PVE-TOKEN-SECRET'
-    fail_msg: Set pve_exporter_token_value (vault_pve_token_value in the encrypted vault.yml) before running this role.
+    fail_msg: >-
+      Set pve_exporter_token_value (vault_pve_token_value in encrypted secrets.sops.yml)
+      before running this role.
     quiet: true
 
 - name: Install Python venv and packaging support

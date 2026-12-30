@@ -31,6 +31,7 @@
       loop: "{{ grafana_dashboards }}"
       loop_control:
         label: "{{ item.name }}"
+      when: not ansible_check_mode
 
     - name: Read staged dashboard JSON
       ansible.builtin.slurp:

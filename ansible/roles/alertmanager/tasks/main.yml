@@ -4,7 +4,7 @@
     that:
       - "'REPLACE-WITH-BOT-TOKEN' not in (alertmanager_receivers | to_json)"
       - "'REPLACE-WITH-WATCHDOG-URL' not in (alertmanager_receivers | to_json)"
-    fail_msg: Replace placeholder receiver credentials in vault.yml before running this role.
+    fail_msg: Replace placeholder receiver credentials in secrets.sops.yml before running this role.
     quiet: true
   no_log: true
 
