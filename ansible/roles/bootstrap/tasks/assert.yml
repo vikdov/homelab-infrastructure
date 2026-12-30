@@ -29,11 +29,12 @@
     quiet: true
   when: bootstrap_default_user_candidate | bool
 
-- name: Root password status
+- name: Check root password lock status
   ansible.builtin.command: passwd -S root
-  become: true
   register: bootstrap_root_status
   changed_when: false
+  check_mode: false
+  become: true
   when: bootstrap_lock_root_password | bool
 
 - name: Assert root password is locked
@@ -114,22 +115,30 @@
     quiet: true
   when: not bootstrap_is_lxc | bool
 
-- name: Timezone and locale
+- name: Read timezone and canonical locale configuration
   ansible.builtin.slurp:
     src: "{{ item }}"
   loop:
     - /etc/timezone
-    - /etc/default/locale
+    - /etc/locale.conf
   register: bootstrap_tzloc
+
+- name: Stat /etc/default/locale compatibility symlink
+  ansible.builtin.stat:
+    path: /etc/default/locale
+  register: bootstrap_default_locale_stat
 
 - name: Assert timezone and locale are correct
   ansible.builtin.assert:
     that:
       - (bootstrap_tzloc.results[0].content | b64decode | trim) == bootstrap_timezone
-      - >-
-        (bootstrap_tzloc.results[1].content | b64decode)
-        is search('(?m)^LANG=' ~ (bootstrap_locale | regex_escape) ~ '$')
-    fail_msg: "timezone/locale mismatch"
+      - (bootstrap_tzloc.results[1].content | b64decode | trim) == 'LANG=' ~ bootstrap_locale
+      - bootstrap_default_locale_stat.stat.islnk
+      - bootstrap_default_locale_stat.stat.lnk_target == '../locale.conf'
+    fail_msg: >-
+      Timezone/locale mismatch: expected {{ bootstrap_timezone }} and
+      LANG={{ bootstrap_locale }}, with /etc/default/locale pointing to
+      ../locale.conf.
     quiet: true
 
 - name: Time sync healthy (VM only)

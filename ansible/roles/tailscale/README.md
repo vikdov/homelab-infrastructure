@@ -41,9 +41,9 @@ tailscale_advertise_routes:
 2. Store it in the vault:
 
    ```bash
-   cp inventory/host_vars/net/vault.yml.example inventory/host_vars/net/vault.yml
+   cp inventory/host_vars/net/secrets.sops.yml.example inventory/host_vars/net/secrets.sops.yml
    # set vault_tailscale_authkey, then:
-   ansible-vault encrypt inventory/host_vars/net/vault.yml
+   sops -e -i inventory/host_vars/net/secrets.sops.yml
    ```
 
 3. Make sure the TUN device is available on the host (`playbooks/pve.yml` for a Proxmox LXC).

@@ -14,7 +14,7 @@ pihole_firewall_ack: true # required while listeningMode is ALL
 pihole_inventory_groups: [proxmox_all_lxc, proxmox_all_qemu]
 pihole_extra_records: ["192.168.1.254 pve.home.arpa"]
 
-# group_vars/pihole/vault.yml (encrypted)
+# group_vars/pihole/secrets.sops.yml (encrypted)
 pihole_web_password: "{{ vault_pihole_web_password }}" # min. 12 characters
 ```
 

@@ -2,6 +2,7 @@
 - name: Apps | Docker, Nextcloud, Immich
   hosts: apps
   gather_facts: false
+  become: true
   pre_tasks:
     - name: Wait for the guest (it is on-demand - qm start 200 first)
       ansible.builtin.wait_for_connection:

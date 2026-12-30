@@ -2,7 +2,7 @@
 galaxy_info:
   author: vikdov
   description: Vaultwarden and Authelia behind a TLS-terminating edge proxy
-  license: proprietary
+  license: MIT
   min_ansible_version: "2.16"
   platforms:
     - name: Debian

@@ -21,6 +21,10 @@ It provisions automated backups, integrity checks, and restore tests using deepl
 
 ## Operating Modes
 
+> **Provider Requirement (True Immutability):** Setting `restic_client_prune: false` only prevents _this role_ from running `forget --prune`. True append-only immutability requires storage-level enforcement (such as AWS S3 / Backblaze B2 Object Lock with the `locks/` prefix exempted, or B2 Application Keys without `deleteFiles`).
+>
+> **Consequence if unsupported (e.g., Cloudflare R2):** R2 does not support prefix-level Object Lock, and its `Object Read & Write` token permits object deletion. Without provider-level WORM enforcement, a compromised host can still use the credentials in `/etc/restic/env` to delete or overwrite all snapshots in its bucket. In that scenario, isolate one bucket and token per host (and enable token IP filtering) to contain the blast radius, and consider enabling `restic_client_prune: true` since manual pruning provides no extra protection.
+
 This role supports two operating modes, controlled by the `restic_client_prune` boolean variable.
 
 ### 1. Locked Mode (Default: `restic_client_prune: false`)
@@ -43,7 +47,7 @@ A trade-off for convenience. The role provisions an additional weekly `forget --
 
 ### Required Variables
 
-These must be defined. It is highly recommended to place secrets in `host_vars/<host>/vault.yml`.
+These must be defined. It is highly recommended to place secrets in `host_vars/<host>/secrets.sops.yml`.
 
 | Variable                   | Description                                                        |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -56,16 +60,17 @@ These must be defined. It is highly recommended to place secrets in `host_vars/<
 
 ### Optional / Configuration Variables
 
-| Variable                 | Default                             | Description                                                                                             |
-| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `restic_client_prune`    | `false`                             | Set to `true` to enable automated pruning from the client.                                              |
-| `restic_bucket_prefix`   | `""`                                | Directory prefix inside the bucket. Useful if sharing a bucket between hosts (weaker isolation).        |
-| `restic_pre_commands`    | `[]`                                | Shell commands to run _before_ the backup (e.g., database dumps). Runs as root before credentials load. |
-| `restic_backup_rw_paths` | `['/var/backups']`                  | Paths the `pre_commands` need write access to under the strict sandbox.                                 |
-| `restic_excludes`        | `[]`                                | List of patterns to exclude (written to an exclude file).                                               |
-| `restic_snapshot_host`   | `{{ inventory_hostname }}`          | The hostname tagged on snapshots. Pin this before renaming a server.                                    |
-| `restic_metrics_enabled` | `true`                              | Whether to write Prometheus textfile metrics.                                                           |
-| `restic_metrics_dir`     | `/var/lib/prometheus/node-exporter` | Where to write the textfile metrics.                                                                    |
+| Variable                 | Default                             | Description                                                                                                       |
+| ------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `restic_client_prune`    | `false`                             | Set to `true` to enable automated pruning from the client.                                                        |
+| `restic_bucket_prefix`   | `""`                                | Directory prefix inside the bucket. Useful if sharing a bucket between hosts (weaker isolation).                  |
+| `restic_pre_commands`    | `[]`                                | Shell commands to run _before_ the backup (e.g., database dumps). Runs as root before credentials load.           |
+| `restic_post_commands`   | `[]`                                | Shell commands to run on exit once pre-commands have started, even on backup failure (e.g., cleanup/maintenance). |
+| `restic_backup_rw_paths` | `['/var/backups']`                  | Paths the pre/post commands need write access to under the strict sandbox.                                        |
+| `restic_excludes`        | `[]`                                | List of patterns to exclude (written to an exclude file).                                                         |
+| `restic_snapshot_host`   | `{{ inventory_hostname }}`          | The hostname tagged on snapshots. Pin this before renaming a server.                                              |
+| `restic_metrics_enabled` | `true`                              | Whether to write Prometheus textfile metrics.                                                                     |
+| `restic_metrics_dir`     | `/var/lib/prometheus/node-exporter` | Where to write the textfile metrics.                                                                              |
 
 ### Schedules and Retention
 
@@ -84,7 +89,7 @@ _Retention (Only applies if `restic_client_prune: true`):_
 By default, the role dynamically builds the Cloudflare R2 endpoint using your `restic_r2_account_id`. To use AWS S3, Backblaze B2, or MinIO, override the endpoint and region:
 
 ```yaml
-restic_endpoint: "https://s3.eu-central-1.amazonaws.com"
+restic_endpoint: "[https://s3.eu-central-1.amazonaws.com](https://s3.eu-central-1.amazonaws.com)"
 restic_s3_region: "eu-central-1"
 ```
 

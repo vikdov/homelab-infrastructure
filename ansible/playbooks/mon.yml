@@ -3,11 +3,8 @@
 # Loki, Alloy, Grafana and (optionally) Gatus.
 #
 # Prerequisites: bootstrap has run on every guest (node_exporter on :9100) and the vault
-# (inventory/host_vars/mon/vault.yml) holds vault_telegram_bot_token, vault_telegram_chat_id,
+# (inventory/host_vars/mon/secrets.sops.yml) holds vault_telegram_bot_token, vault_telegram_chat_id,
 # vault_grafana_admin_password and vault_pve_token_value.
-#
-#   ansible-playbook playbooks/mon.yml --ask-vault-pass
-#   ansible-playbook playbooks/mon.yml --ask-vault-pass --tags grafana_dashboards    # dashboards only
 
 - name: Mon | monitoring stack
   hosts: mon

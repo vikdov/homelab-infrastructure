@@ -70,10 +70,17 @@
     state: present
   when: bootstrap_locale not in ['C', 'C.UTF-8', 'POSIX']
 
-- name: Set default locale
+- name: Write system locale to /etc/locale.conf
   ansible.builtin.copy:
-    dest: /etc/default/locale
+    dest: /etc/locale.conf
     content: "LANG={{ bootstrap_locale }}\n"
     owner: root
     group: root
     mode: "0644"
+
+- name: Ensure /etc/default/locale symlinks to ../locale.conf
+  ansible.builtin.file:
+    src: ../locale.conf
+    dest: /etc/default/locale
+    state: link
+    force: true
