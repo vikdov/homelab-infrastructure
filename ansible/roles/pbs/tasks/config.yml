@@ -57,6 +57,22 @@
   changed_when: false
   check_mode: false
 
+- name: Stop if the registered datastore doesn't match the disk
+  ansible.builtin.assert:
+    that:
+      - _registered.path | regex_replace('/+$', '') == pbs_datastore_path | regex_replace('/+$', '')
+      - pbs_chunks.stat.exists
+    fail_msg: >-
+      {{ pbs_datastore_name }} is registered, but its path differs or .chunks is missing.
+      Check the right disk is mounted, then run
+      `proxmox-backup-manager datastore remove {{ pbs_datastore_name }}` and rerun.
+    quiet: true
+  vars:
+    _registered: >-
+      {{ pbs_ds.stdout | from_json
+         | selectattr('name', 'equalto', pbs_datastore_name) | first }}
+  when: pbs_datastore_name in (pbs_ds.stdout | from_json | map(attribute='name') | list)
+
 - name: Create datastore (re-adopts existing data when the path already holds a datastore)
   ansible.builtin.command:
     argv: >-

@@ -1,0 +1,184 @@
+---
+# Root-only host settings: Proxmox allows bind mounts only for root@pam, not for API tokens.
+# Boot is covered by fstab plus a container dependency; replugging by udev. No polling.
+- name: PVE | USB backup disk, bind-mounted into the PBS guest
+  hosts: proxmox_nodes
+  gather_facts: false
+  vars:
+    _vmid: "{{ hostvars[pve_backup_guest].proxmox_vmid }}"
+    _mp0: "{{ pve_backup_mount }},mp={{ pve_backup_guest_path }}"
+    _dropin_dir: "/etc/systemd/system/pve-container@{{ _vmid }}.service.d"
+    _auto_files:
+      - /etc/udev/rules.d/90-pbs-disk.rules
+      - /etc/systemd/system/pbs-disk-reattach.service
+      - /usr/local/sbin/pbs-disk-reattach
+      - "{{ _dropin_dir }}/pbs-disk.conf"
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Reload udev
+      ansible.builtin.command:
+        argv: [udevadm, control, --reload]
+      changed_when: true
+  tasks:
+    # ---- disabled: remove the automation and stop here (mp0 is detached by hand) ----
+    - name: Remove the disk automation
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ _auto_files }}"
+      when: not (homelab_backup_disk_enabled | bool)
+      notify: [Reload systemd, Reload udev]
+
+    - name: Apply the removals
+      ansible.builtin.meta: flush_handlers
+
+    - name: Skip the rest when the USB disk is disabled
+      ansible.builtin.meta: end_play
+      when: not (homelab_backup_disk_enabled | bool)
+
+    # ---- enabled ----
+    - name: Is the disk plugged in?
+      ansible.builtin.stat:
+        path: "/dev/disk/by-label/{{ pve_backup_label }}"
+      register: pve_disk
+
+    - name: Is something mounted on the path?
+      ansible.builtin.command:
+        argv: [mountpoint, -q, "{{ pve_backup_mount }}"]
+      register: pve_backup_mounted
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Lock the empty mount point
+      ansible.builtin.file:
+        path: "{{ pve_backup_mount }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+        attributes: +i
+      when: pve_backup_mounted.rc != 0
+
+    - name: Persist the mount in fstab (mounting is done by the reattach service)
+      ansible.posix.mount:
+        src: "LABEL={{ pve_backup_label }}"
+        path: "{{ pve_backup_mount }}"
+        fstype: ext4
+        opts: defaults,nofail,x-systemd.device-timeout=10s,x-systemd.before=pve-guests.service
+        state: present
+      notify: Reload systemd
+
+    - name: Read the PBS container config
+      ansible.builtin.command:
+        argv: [pct, config, "{{ _vmid }}"]
+      register: pve_pbs_config
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse to overwrite a different mp0
+      ansible.builtin.assert:
+        that: >-
+          pve_pbs_config.stdout is not search('(?m)^mp0:')
+          or ('mp0: ' ~ _mp0) in pve_pbs_config.stdout_lines
+        fail_msg: mp0 on {{ pve_backup_guest }} is already used for something else.
+
+    - name: Bind-mount the path into the container
+      ansible.builtin.command:
+        argv: [pct, set, "{{ _vmid }}", --mp0, "{{ _mp0 }}"]
+      when: "('mp0: ' ~ _mp0) not in pve_pbs_config.stdout_lines"
+      changed_when: true
+
+    - name: Container drop-in directory
+      ansible.builtin.file:
+        path: "{{ _dropin_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Never start the container without the disk
+      ansible.builtin.copy:
+        dest: "{{ _dropin_dir }}/pbs-disk.conf"
+        mode: "0644"
+        content: |
+          # Managed by Ansible
+          [Unit]
+          RequiresMountsFor={{ pve_backup_mount }}
+      notify: Reload systemd
+
+    - name: Install the reattach script
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/pbs-disk-reattach
+        mode: "0755"
+        content: |
+          #!/usr/bin/env bash
+          # Managed by Ansible. Does nothing when the disk is healthy and visible in the guest.
+          set -euo pipefail
+          mnt='{{ pve_backup_mount }}'
+          dev='/dev/disk/by-label/{{ pve_backup_label }}'
+          ct='{{ _vmid }}'
+          inside='{{ pve_backup_guest_path }}'
+
+          [[ -e $dev ]] || exit 0
+
+          running() { pct status "$ct" | grep -q running; }
+          host_ok() {
+            local src
+            src=$(findmnt -n -o SOURCE --mountpoint "$mnt") || return 1
+            [[ $(readlink -f "$src") == "$(readlink -f "$dev")" ]]
+          }
+          guest_ok() {
+            [[ $(pct exec "$ct" -- stat -c %d "$inside") == "$(stat -c %d "$mnt")" ]]
+          }
+
+          if ! host_ok; then
+            if running; then pct stop "$ct"; fi
+            while mountpoint -q "$mnt"; do umount -l "$mnt"; done
+            mount "$mnt"
+          fi
+          if running && ! guest_ok; then pct stop "$ct"; fi
+          if ! running; then pct start "$ct"; fi
+
+    - name: Install the reattach service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/pbs-disk-reattach.service
+        mode: "0644"
+        content: |
+          # Managed by Ansible
+          [Unit]
+          Description=Reattach the PBS USB disk
+          After=pve-guests.service
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/pbs-disk-reattach
+      notify: Reload systemd
+
+    - name: Run it when the disk is plugged in
+      ansible.builtin.copy:
+        dest: /etc/udev/rules.d/90-pbs-disk.rules
+        mode: "0644"
+        content: |
+          # Managed by Ansible
+          ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="{{ pve_backup_label }}", \
+            RUN+="/usr/bin/systemctl start --no-block pbs-disk-reattach.service"
+      notify: Reload udev
+
+    - name: Load the new units and rules
+      ansible.builtin.meta: flush_handlers
+
+    - name: Mount and attach now
+      ansible.builtin.systemd:
+        name: pbs-disk-reattach.service
+        state: started
+      changed_when: false
+      when: pve_disk.stat.exists and not ansible_check_mode
+
+    - name: Give the filesystem root to the container's backup user (uid 34 -> 100034)
+      ansible.builtin.file:
+        path: "{{ pve_backup_mount }}"
+        state: directory
+        owner: "100034"
+        group: "100034"
+        mode: "0750"
+      when: pve_disk.stat.exists and not ansible_check_mode
