@@ -76,10 +76,10 @@ pbs_admin_password: "{{ vault_pbs_admin_password }}"
 # pbs_subscription_key: "{{ vault_pbs_subscription_key }}"
 ```
 
-Create `inventory/host_vars/pbs/vault.yml` from `vault.yml.example`, then encrypt it:
+Create `inventory/host_vars/pbs/secrets.sops.yml` from `secrets.sops.yml.example`, then encrypt it:
 
 ```bash
-ansible-vault encrypt inventory/host_vars/pbs/vault.yml
+sops -e -i inventory/host_vars/pbs/secrets.sops.yml
 ```
 
 ### Step 3. Dry run, then apply
@@ -141,7 +141,7 @@ Defaults live in `defaults/main.yml`. Override in `host_vars/pbs/main.yml`; secr
 | `pbs_keyring_checksum`                                              | pinned (trixie keyring)          | `sha256:<hash>`; checked on download only; empty means TLS-only trust                                                            |
 | `pbs_subscription_key`                                              | empty                            | Vault. Empty: no-subscription repository, enterprise source written as disabled. Set: key registered, enterprise repository used |
 | `pbs_datastore_name`                                                | `main`                           | Must equal Terraform `pbs_datastore`                                                                                             |
-| `pbs_datastore_path`                                                | `/srv/pbs/main`                  | Datastore directory                                                                                                              |
+| `pbs_datastore_path`                                                | `/srv/pbs`                       | Datastore directory                                                                                                              |
 | `pbs_datastore_mountpoint`                                          | parent of the datastore path     | Directory that must be a mount point                                                                                             |
 | `pbs_datastore_require_mount`                                       | `true`                           | Fail unless `pbs_datastore_mountpoint` is a mount point (set `false` only on purpose)                                            |
 | `pbs_prune_schedule`                                                | `04:00`                          | Prune job schedule                                                                                                               |

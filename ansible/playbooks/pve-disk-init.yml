@@ -1,0 +1,47 @@
+---
+# ONE-OFF & DESTRUCTIVE: omitted from site.yml so up.sh can never wipe an existing disk.
+# Formats a blank USB drive as ext4 labeled pve_backup_label (default: "pbs-usb").
+#
+# 1. Find the whole-disk USB symlink on pve (ends in -0:0, NOT -part1):
+#      ls -l /dev/disk/by-id/ | grep usb
+#      # e.g. /dev/disk/by-id/usb-WDC_WD50_00LPLX-08ZNTT0_012345678999-0:0
+#    ("usb-..." blocks accidental internal disk wipes; later mounts use LABEL=pbs-usb.)
+#
+# 2. If the disk has existing partitions/data, inspect (lsblk -f) and wipe ONLY if disposable
+#    (wipe -partN symlinks first, then the whole disk):
+#      wipefs -a /dev/disk/by-id/usb-<ID>-part1
+#      wipefs -a /dev/disk/by-id/usb-<ID>
+#
+# 3. Run once from homelab-infrastructure/ansible to format the disk for backups:
+#      ansible-playbook playbooks/pve-disk-init.yml -e disk=/dev/disk/by-id/usb-<ID>
+
+- name: PVE | format a blank USB disk for backups
+  hosts: proxmox_nodes
+  gather_facts: false
+  tasks:
+    - name: Require an explicit USB disk ID
+      ansible.builtin.assert:
+        that:
+          - disk is defined
+          - disk is match('^/dev/disk/by-id/usb-')
+          - disk is not search('-part[0-9]+$')
+        fail_msg: Pass -e disk=/dev/disk/by-id/usb-... (the whole disk, not a partition).
+
+    - name: Look for existing signatures
+      ansible.builtin.command:
+        argv: [wipefs, "{{ disk }}"]
+      register: pve_disk_signatures
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse a disk that is not blank
+      ansible.builtin.assert:
+        that: pve_disk_signatures.stdout | length == 0
+        fail_msg: >-
+          {{ disk }} is not blank. If it is already your backup disk, do nothing.
+          If its content is disposable, run `wipefs -a {{ disk }}` by hand and rerun.
+
+    - name: Create the filesystem
+      ansible.builtin.command:
+        argv: [mkfs.ext4, -L, "{{ pve_backup_label }}", -m, "0", "{{ disk }}"]
+      changed_when: true
