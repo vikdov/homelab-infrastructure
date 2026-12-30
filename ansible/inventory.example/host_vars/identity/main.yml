@@ -1,7 +1,7 @@
 ---
 # --- Required ---
 identity_domain: "{{ edge_domain }}"
-identity_bind: "<identity_ip>" # must exist on the VM (`ip -4 addr`), e.g. "10.0.10.20"
+identity_bind: "<identity_ip>" # must exist on the VM (`ip -4 addr`), e.g. "10.10.10.20"
 
 # Look up the current releases yourself. Digest:
 #   docker buildx imagetools inspect vaultwarden/server:<X.Y.Z>   # top-level "Digest:"
@@ -15,7 +15,7 @@ authelia_users: "{{ vault_authelia_users | default({}) }}"
 # Edge proxy address as THIS host sees it (may differ from its SSH address with VLAN/WireGuard/NAT).
 # Filters traffic to Docker's published ports via DOCKER-USER; empty disables the guest-side Docker filter.
 identity_allowed_sources:
-  - "<edge_mgmt_ip>" # e.g. "10.0.20.2"
+  - "<edge_mgmt_ip>" # e.g. "10.10.20.2"
 
 # --- Optional ---
 # Vaultwarden. Admin hash: docker run --rm -it vaultwarden/server:<X.Y.Z> /vaultwarden hash
@@ -44,10 +44,10 @@ authelia_bypass_domains:
 
 # Backup (restic role). Keep as is: the live DB files are excluded on purpose and the
 # dump script produces consistent copies; secrets stay included (Authelia's `storage` key).
-# restic_bucket: "<identity-backup-bucket>"
-# restic_access_key_id: "{{ vault_restic_access_key_id }}"
-# restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
-# restic_password: "{{ vault_restic_password }}"
+restic_bucket: "<identity-backup-bucket>"
+restic_access_key_id: "{{ vault_restic_access_key_id }}"
+restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
+restic_password: "{{ vault_restic_password }}"
 restic_paths: [/srv/identity, /opt/identity]
 restic_excludes:
   - /srv/identity/vaultwarden/db.sqlite3*

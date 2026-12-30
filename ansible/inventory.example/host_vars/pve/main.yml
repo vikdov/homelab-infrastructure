@@ -1,14 +1,24 @@
 ---
-# Copy to homelab-private/inventory/host_vars/pve/main.yml and replace every <placeholder>.
-# Secrets live next to it in secrets.sops.yml.
-
-# Prefer a specific infra address (e.g. "10.0.10.1:9100", matching prometheus_pve_targets on mon)
+# Prefer a specific infra address (e.g. "10.10.10.1:9100", matching prometheus_pve_targets on mon)
 # over all interfaces; ":9100" relies on a host firewall rule restricting the port to monitoring.
 pve_node_exporter_listen: "<pve_infra_ip>:9100"
 
-# Backup (restic role). /etc includes /etc/pve (the cluster config).
+# --- External USB backup storage (consumed by playbooks/pve-storage.yml) ---
+# Label must match the ext4 filesystem formatted via playbooks/pve-disk-init.yml.
+# Bind-mounted as mp0 into the unprivileged PBS LXC here (root@pam only, so ignored in Terraform 02).
+# pve_backup_guest_path must be the mount root above pbs_datastore_path (e.g. /srv/pbs/main).
+pve_backup_label: pbs-usb
+pve_backup_mount: /mnt/pbs-datastore
+pve_backup_guest: pbs
+pve_backup_guest_path: /srv/pbs
+
+# --- Optional: Restic backup (only needed if `proxmox_nodes` is added to `restic_clients`) ---
+# Canonical state lives in Terraform + Ansible, so this is disabled by default.
+# Enable if you want an off-site safety net for manual UI tweaks in /etc/pve (a few MB).
 # restic_bucket: "<pve-backup-bucket>"
 # restic_access_key_id: "{{ vault_restic_access_key_id }}"
 # restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
 # restic_password: "{{ vault_restic_password }}"
-restic_paths: [/etc, /root]
+# restic_paths:
+#   - /etc/pve
+#   - /root

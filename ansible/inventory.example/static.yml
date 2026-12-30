@@ -1,0 +1,14 @@
+---
+all:
+  children:
+    proxmox_nodes:
+      hosts:
+        pve:
+          ansible_host: "<pve_mgmt_ip>" # e.g. "10.10.20.1"
+
+    restic_clients:
+      children:
+        tag_identity:
+        tag_apps:
+        # proxmox_nodes: # uncomment only if enabling optional Restic backups in host_vars/pve/
+        # tag_net:       # uncomment only if backing up net with Restic (add bucket/keys in host_vars/net/)

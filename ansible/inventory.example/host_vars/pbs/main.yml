@@ -1,11 +1,8 @@
 ---
-# Copy to homelab-private/inventory/host_vars/pbs/main.yml.
-# Secrets live next to it in secrets.sops.yml.
-
 # ---- datastore ----
 # The datastore must sit on its own mount (LXC mount point at /srv/pbs). Set false only for a
 # scratch guest, never for real backups: the container's root disk is lost with the container.
-pbs_datastore_require_mount: true
+pbs_datastore_require_mount: "{{ homelab_backup_disk_enabled | bool }}"
 
 # ---- UI admin ----
 pbs_admin_password: "{{ vault_pbs_admin_password }}"

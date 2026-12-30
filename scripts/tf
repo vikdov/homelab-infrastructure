@@ -1,40 +1,135 @@
 #!/usr/bin/env bash
-# usage: scripts/tf <stage> <terraform-cmd> [args...]
+#
+# Wrapper around Terraform that resolves stage paths (by full name or number),
+# injects private .tfvars, and executes inside a SOPS-decrypted environment.
+#
+# Secrets & State:
+#   - Decrypts <private_dir>/bootstrap.sops.env when targeting stage 00-bootstrap,
+#     and <private_dir>/env.sops.env for all other stages.
+#   - Each stage uses local state unless it contains a backend_override.tf.
+#
+# Usage:
+#   scripts/tf <stage|number> <terraform-cmd> [args...]
+#   e.g. scripts/tf 02 plan   or   scripts/tf 2 plan   or   scripts/tf 02-workloads plan
+#
+# Environment:
+#   HOMELAB_PRIVATE_DIR  Override path to the private config repo (default: ../homelab-private)
+
 set -euo pipefail
 
-stage="${1:?usage: scripts/tf <stage> <terraform-cmd> [args...]}"
-stage="${stage%/}"
-cmd="${2:?missing terraform command}"
-shift 2
+err() {
+  echo "error: $*" >&2
+}
 
-repo_root="$(git rev-parse --show-toplevel)"
-private="${HOMELAB_PRIVATE_DIR:-$repo_root/../homelab-private}"
-tf_dir="$repo_root/terraform/$stage"
-common_tfvars="$private/terraform/common.tfvars"
-tfvars="$private/terraform/$stage/terraform.tfvars"
+resolve_stage() {
+  local raw="$1"
+  local tf_root="$2"
+  local input="${raw#terraform/}"
 
-env_file="$private/env.sops.env"
-[[ "$stage" == "00-bootstrap" ]] && env_file="$private/bootstrap.sops.env"
+  while [[ "${input}" == */ ]]; do
+    input="${input%/}"
+  done
 
-args=()
-case "$cmd" in
-  plan|apply|destroy|import|refresh|console)
-    # later files win, so stage values override common ones
-    [[ -f "$common_tfvars" ]] && args+=("-var-file=$common_tfvars")
-    [[ -f "$tfvars" ]] && args+=("-var-file=$tfvars")
-    if [[ ${#args[@]} -eq 0 ]]; then
-      echo "Missing $tfvars (and no $common_tfvars)" >&2
+  if [[ -z "${input}" || "${input}" == "." || "${input}" == ".." || "${input}" == */* ]]; then
+    err "invalid stage '${raw}' (expected a stage name or number in ${tf_root})"
+    return 1
+  fi
+
+  if [[ -d "${tf_root}/${input}" ]]; then
+    printf '%s\n' "${input}"
+    return 0
+  fi
+
+  if [[ "${input}" =~ ^[0-9]+$ ]]; then
+    local prefix
+    printf -v prefix '%02d' "$((10#${input}))"
+
+    shopt -s nullglob
+    local -a matches=("${tf_root}/${prefix}"-*/)
+    shopt -u nullglob
+
+    if [[ ${#matches[@]} -eq 1 ]]; then
+      basename "${matches[0]}"
+      return 0
+    elif [[ ${#matches[@]} -gt 1 ]]; then
+      matches=("${matches[@]%/}")
+      err "ambiguous stage '${raw}': matches ${matches[*]##*/}"
+      return 1
+    fi
+  fi
+
+  err "unknown stage '${raw}' (expected a stage name or number in ${tf_root})"
+  return 1
+}
+
+is_saved_plan() {
+  local tf_dir="$1"
+  shift
+  [[ $# -gt 0 ]] || return 1
+
+  local last="${!#}"
+  [[ "${last}" != -* ]] || return 1
+
+  # If the preceding token is an option taking a separate argument, `last` is its value.
+  if [[ $# -ge 2 ]]; then
+    local prev_idx=$(($# - 1))
+    case "${!prev_idx}" in
+    -var-file | -var | -target | -replace | -state | -state-out | -backup | -lock-timeout | -parallelism)
+      return 1
+      ;;
+    esac
+  fi
+
+  local plan_file="${last}"
+  [[ "${plan_file}" == /* ]] || plan_file="${tf_dir}/${plan_file}"
+  [[ -f "${plan_file}" ]]
+}
+
+main() {
+  local raw_stage="${1:?usage: scripts/tf <stage|number> <terraform-cmd> [args...]}"
+  local tf_cmd="${2:?missing terraform command}"
+  shift 2
+
+  local repo_root
+  repo_root="$(git rev-parse --show-toplevel)"
+
+  local stage
+  stage="$(resolve_stage "${raw_stage}" "${repo_root}/terraform")"
+
+  local private_dir="${HOMELAB_PRIVATE_DIR:-${repo_root}/../homelab-private}"
+  local tf_dir="${repo_root}/terraform/${stage}"
+  local common_tfvars="${private_dir}/terraform/common.tfvars"
+  local stage_tfvars="${private_dir}/terraform/${stage}/terraform.tfvars"
+
+  local sops_env_file="${private_dir}/env.sops.env"
+  if [[ "${stage}" == "00-bootstrap" ]]; then
+    sops_env_file="${private_dir}/bootstrap.sops.env"
+  fi
+
+  local -a var_file_args=()
+  case "${tf_cmd}" in
+  plan | apply | destroy | import | refresh | console)
+    # Later -var-file flags take precedence, so stage values override common ones.
+    [[ -f "${common_tfvars}" ]] && var_file_args+=("-var-file=${common_tfvars}")
+    [[ -f "${stage_tfvars}" ]] && var_file_args+=("-var-file=${stage_tfvars}")
+
+    if [[ ${#var_file_args[@]} -eq 0 ]]; then
+      err "missing ${stage_tfvars} (and no ${common_tfvars})"
       exit 1
     fi
     ;;
-esac
+  esac
 
-# a saved plan already contains its variables (path relative to the stage, or absolute)
-if [[ "$cmd" == apply && $# -gt 0 ]]; then
-  plan="${!#}"
-  [[ "$plan" == /* ]] || plan="$tf_dir/$plan"
-  [[ -f "$plan" ]] && args=()
-fi
+  # A saved plan file already embeds its variable values; passing -var-file causes Terraform to fail.
+  if [[ "${tf_cmd}" == "apply" ]] && is_saved_plan "${tf_dir}" "$@"; then
+    var_file_args=()
+  fi
 
-exec env HOMELAB_ENV_FILE="$env_file" "$repo_root/scripts/with-secrets.sh" \
-  terraform -chdir="$tf_dir" "$cmd" ${args[@]+"${args[@]}"} "$@"
+  # Each backend_override.tf names its own workspace; ignore any value from the shell.
+  unset TF_WORKSPACE
+
+  exec env HOMELAB_ENV_FILE="${sops_env_file}" "${repo_root}/scripts/with-secrets.sh" \
+    terraform -chdir="${tf_dir}" "${tf_cmd}" ${var_file_args[@]+"${var_file_args[@]}"} "$@"
+}
+
+main "$@"
