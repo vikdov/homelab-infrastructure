@@ -67,6 +67,11 @@ restic_limit_upload: 0 # KiB/s, 0 = unlimited
 # The default capability set below does not allow su/sudo/chown: widen it if you need those.
 restic_pre_commands: []
 
+# Run on exit once pre-commands have started, even if pre-commands or `restic backup` fail
+# (cleanup, exiting maintenance mode). Every command runs regardless of earlier post-command
+# failures; if the backup succeeded (0 or 3) and a post-command fails, the job exits non-zero.
+restic_post_commands: []
+
 # Directories the pre-commands may write to under the sandbox (ProtectSystem=strict). A leading
 # "-" is added, so missing directories are ignored.
 restic_backup_rw_paths:

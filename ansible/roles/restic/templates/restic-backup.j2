@@ -7,14 +7,41 @@ set -euo pipefail
 {% set backup_paths = (restic_paths + ([restic_canary_path] if restic_restore_test_enabled | bool else [])) | unique | list %}
 
 start=$(date +%s)
+pre_started=0
+
+run_post_commands() {
+{% if restic_post_commands | length > 0 %}
+  local post_rc=0
+  (
+    set +e
+{% for c in restic_post_commands %}
+    {{ c }} || post_rc=$?
+{% endfor %}
+    exit "$post_rc"
+  )
+{% else %}
+  return 0
+{% endif %}
+}
 
 # Runs on every exit path (pre-command failure, backup failure, SIGTERM), so a failed run is
-# always visible in restic_last_run_exit_code. Exit code 3 (snapshot created, some files
-# unreadable) still counts as a successful backup for the success timestamp.
+# always visible in restic_last_run_exit_code. Post-commands run whenever pre-commands have
+# started (even on failure) so cleanup/maintenance mode is never left hanging. Exit code 3
+# (snapshot created, some files unreadable) still counts as a successful backup for the success
+# timestamp.
 on_exit() {
   local code=$?
+  if [ "$pre_started" -eq 1 ]; then
+    if ! run_post_commands; then
+      echo "restic-backup: one or more post-commands failed" >&2
+      if [ "$code" -eq 0 ] || [ "$code" -eq 3 ]; then
+        code=1
+      fi
+    fi
+  fi
   record_run restic restic "$code" "$start" 3 ||
     echo "restic-backup: could not write metrics to $metrics_dir" >&2
+  exit "$code"
 }
 trap on_exit EXIT
 trap 'exit 143' TERM INT
@@ -23,6 +50,7 @@ take_lock
 start=$(date +%s)
 
 # Pre-commands run BEFORE the credentials are loaded, so database dump scripts do not inherit them.
+pre_started=1
 {% for c in restic_pre_commands %}
 {{ c }}
 {% endfor %}
