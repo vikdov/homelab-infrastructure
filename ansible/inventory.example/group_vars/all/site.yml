@@ -1,16 +1,14 @@
 ---
-# Copy to homelab-private/inventory/group_vars/all/site.yml and replace every <placeholder>
-# before running playbooks. Items marked [required] should be verified first.
+# true = require external disk mounted at /mnt/pbs-datastore; false = store backups on PBS root disk
+homelab_backup_disk_enabled: false
 
-# [required] Base OS user and DNS/domain settings
 bootstrap_default_user: debian
-bootstrap_domain: home.arpa # Must match Terraform host_dns_domain and Pi-hole
-bootstrap_timezone: UTC # e.g. Europe/Warsaw
+bootstrap_domain: home.arpa # same as Terraform host_dns_domain and Pi-hole
+bootstrap_timezone: Europe/Warsaw
 bootstrap_locale: en_US.UTF-8
 
-# [required] SSH public key(s) authorized for Ansible/admin access.
-# A missing key file yields an empty list so preflight assertions fail cleanly
-# instead of raising an unhandled file lookup error.
+# A missing key file gives an empty list, so the preflight assert fails with a clear
+# message instead of a lookup crash.
 bootstrap_pubkey_file: >-
   {{ lookup('ansible.builtin.env', 'HOMELAB_SSH_PUBKEY_FILE')
      | default('~/.ssh/homelab_ed25519.pub', true) | expanduser }}
@@ -18,18 +16,18 @@ bootstrap_ansible_pubkeys: >-
   {{ [lookup('ansible.builtin.file', bootstrap_pubkey_file, errors='ignore') | default('', true) | trim]
      | select | list }}
 
-# [required] Paste from: terraform -chdir=terraform/02-workloads output -raw ansible_site_vars
-# Replace these examples with your real output, including your workstation IP/CIDR.
+# Paste from: terraform -chdir=terraform/02-workloads output -raw ansible_site_vars
+# (use your real output, including your workstation address)
 bootstrap_mgmt_cidrs:
-  - 10.0.10.1
-  - 10.0.20.1
-  - 10.0.30.1
-  - 192.0.2.0/24
-
+  - 10.10.10.1
+  - 10.10.20.1
+  - 10.10.30.1
+  - 10.10.40.1
+  - 10.10.50.1
+  - 192.168.1.0/24
 bootstrap_monitoring_cidrs:
-  - 10.0.10.10/32
+  - 10.10.10.10/32
 
-# [optional] Telemetry, package mirrors, and custom trust roots
 bootstrap_node_exporter_enabled: true
 bootstrap_ntp_servers: []
 bootstrap_apt_proxy: ""

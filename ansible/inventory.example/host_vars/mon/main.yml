@@ -1,11 +1,11 @@
 ---
 # --- Prometheus ---
 prometheus_pve_targets:
-  - "<pve_ip>" # e.g. "10.0.10.1"
+  - "<pve_ip>" # e.g. "10.10.10.1"
 # Multi-homed guests: scrape the NIC mon can reach without source NAT (see roles/prometheus/defaults).
 prometheus_scrape_addresses:
-  net: "<net_infra_ip>" # e.g. "10.0.10.2"
-  edge: "<edge_mgmt_ip>" # e.g. "10.0.20.2"
+  net: "<net_infra_ip>" # e.g. "10.10.10.2"
+  edge: "<edge_mgmt_ip>" # e.g. "10.10.20.2"
 
 # Soft Go heap limits sized for a 1.5 GB container (raise mon's RAM before raising these).
 prometheus_gomemlimit: 300MiB
@@ -22,7 +22,7 @@ prometheus_alloy_address: "127.0.0.1:12345"
 prometheus_alertmanager_address: "{{ alertmanager_listen_address }}"
 
 # --- Alertmanager: receivers reference secrets in secrets.sops.yml ---
-alertmanager_listen_address: "<mon_ip>:9093" # e.g. "10.0.10.10:9093"
+alertmanager_listen_address: "<mon_ip>:9093" # e.g. "10.10.10.10:9093"
 alertmanager_watchdog_receiver: >-
   {{ 'watchdog' if (vault_watchdog_webhook_url | default('') | length > 0) else 'null' }}
 alertmanager_receivers: >-
@@ -72,9 +72,12 @@ pve_exporter_token_value: "{{ vault_pve_token_value }}"
 pve_exporter_verify_ssl: false
 
 # --- Gatus ---
+# Defaults to prometheus_pve_targets[0] when defined:
+# gatus_pve_target: "10.10.10.1"
+
 gatus_enabled: true
-# Optional once verified against the GitHub release checksums.txt:
-# gatus_download_checksum: "sha256:<hex>"
+# Override gatus_binary_sha256 (map keyed by amd64/arm64) only if you rebuild a custom
+# binary or bump gatus_version; roles/gatus/defaults/main.yml pins the default 5.38.0 build.
 # Probe Pi-hole on its infra NIC (the LAN address would be source-NATed, see prometheus_scrape_addresses).
 gatus_dns_target: "{{ prometheus_scrape_addresses.net }}"
 

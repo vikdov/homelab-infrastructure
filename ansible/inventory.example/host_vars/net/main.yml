@@ -1,10 +1,7 @@
 ---
-# Copy to homelab-private/inventory/host_vars/net/main.yml and replace every <placeholder>.
-# Secrets live next to it in secrets.sops.yml.
-
 # --- static routes: replies to other VNets must leave via the PVE gateway, not the LAN router ---
 static_routes_list:
-  - { to: "<internal_cidr>", via: "<infra_gw_ip>", dev: eth1 } # e.g. { to: 10.0.0.0/16, via: 10.0.10.1, dev: eth1 }
+  - { to: "<internal_cidr>", via: "<infra_gw_ip>", dev: eth1 } # e.g. { to: 10.10.0.0/16, via: 10.10.10.1, dev: eth1 }
 
 # --- Pi-hole ---
 pihole_web_password: "{{ vault_pihole_web_password }}"
@@ -54,11 +51,3 @@ tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
 tailscale_advertise_routes:
   - "<internal_cidr>" # e.g. 10.0.0.0/16
   - "<lan_cidr>" # e.g. 192.0.2.0/24
-
-# --- Restic paths (only needed if `net` is in restic_clients) ---
-# restic_bucket: "<net-backup-bucket>"
-# restic_access_key_id: "{{ vault_restic_access_key_id }}"
-# restic_secret_access_key: "{{ vault_restic_secret_access_key }}"
-# restic_password: "{{ vault_restic_password }}"
-restic_paths:
-  - /etc
