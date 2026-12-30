@@ -3,16 +3,16 @@
 .env.*
 *.env
 !.env.example
+!*.sops.env
 .vault_pass*
 .vault-pass*
-*.sops.yml
-*.sops.yaml
-*.sops.json
 *.pem
 *.key
 keys.txt
 *_ed25519
 *_rsa
+**/secrets.yml
+!**/secrets.sops.yml.example
 
 # Python and caches
 **/__pycache__/
@@ -26,6 +26,7 @@ keys.txt
 *.tfstate.*
 *.tfvars
 *.tfvars.json
+!*.tfvars.example
 *.tfplan
 tfplan
 crash.log
@@ -34,6 +35,7 @@ crash.*.log
 *_override.tf.json
 .terraformrc
 terraform.rc
+**/backend_override.tf
 
 # Ansible
 **/.ansible/
@@ -42,9 +44,13 @@ terraform.rc
 *.retry
 **/vault.yml
 *.vault.yml
+!**/vault.yml.example
 *.generated.yml
-# real inventory lives in the private repo
-/ansible/inventory/
-# downloaded binaries
-/ansible/roles/gatus/files/gatus-*
-ansible/files/
+
+# Downloaded / local-only artifacts
+/ansible/roles/gatus/files/*
+
+# Active inventory and files (kept ignored in the public template repo).
+# In a single PRIVATE repo, remove them AFTER encrypting all `secrets.sops.yml` files.
+/ansible/inventory
+/ansible/files
