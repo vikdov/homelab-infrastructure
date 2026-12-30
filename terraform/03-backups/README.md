@@ -50,6 +50,7 @@ No modules.
 | <a name="input_proxmox_endpoint"></a> [proxmox\_endpoint](#input\_proxmox\_endpoint) | Proxmox API endpoint | `string` | n/a | yes |
 | <a name="input_proxmox_insecure"></a> [proxmox\_insecure](#input\_proxmox\_insecure) | Skip TLS certificate verification for the Proxmox API | `bool` | `false` | no |
 | <a name="input_storage_id"></a> [storage\_id](#input\_storage\_id) | Storage ID of the PBS entry inside Proxmox. | `string` | `"pbs"` | no |
+| <a name="input_workloads_state"></a> [workloads\_state](#input\_workloads\_state) | Backend and state config for reading outputs from 02-workloads. | `object({ backend = string, config = any })` | <pre>{<br/>  "backend": "local",<br/>  "config": {<br/>    "path": "../02-workloads/terraform.tfstate"<br/>  }<br/>}</pre> | no |
 
 ## Outputs
 

@@ -1,3 +1,4 @@
-# Copy to homelab-private/terraform/common.tfvars (used by every stage)
+# Copy to terraform/common.tfvars (gitignored) when running plain terraform,
+# or to homelab-private/terraform/common.tfvars when using scripts/tf.
 proxmox_endpoint = "https://<PVE_LAN_IP>:8006/"
 proxmox_insecure = true # self-signed certificate; set false once ACME works

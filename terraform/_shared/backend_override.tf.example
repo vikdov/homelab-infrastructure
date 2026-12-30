@@ -1,0 +1,20 @@
+# Optional remote state. Copy to <stage>/backend_override.tf and edit.
+terraform {
+  cloud {
+    organization = "your-org"
+    workspaces {
+      name = "<stage-folder-name>"
+    }
+  }
+}
+
+# 02-workloads: uncomment. 03-backups: use "workloads_state" and "02-workloads".
+# variable "platform_state" {
+#   default = {
+#     backend = "remote"
+#     config = {
+#       organization = "your-org"
+#       workspaces   = { name = "01-platform" }
+#     }
+#   }
+# }
