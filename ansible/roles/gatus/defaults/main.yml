@@ -3,13 +3,14 @@
 gatus_enabled: false
 
 # --- Install ----------------------------------------------------------------
-# Gatus publishes no release binaries. Build the upstream tag yourself, put the result in
-# roles/gatus/files/gatus-<version>-linux-<arch> and pin its sha256 below (see README).
+# Gatus publishes no standalone release binaries, so install.yml extracts /gatus from
+# ghcr.io/twin/gatus:v<version> on the control node (via docker/podman) into
+# roles/gatus/files/gatus-<version>-linux-<arch> and verifies its sha256 below.
 gatus_version: "5.38.0"
 gatus_arch: auto # auto (from ansible_architecture) | amd64 | arm64
-# sha256 of the locally built binary, per architecture. The run fails if the file differs.
+# sha256 of the binary extracted from the official image, per architecture.
 gatus_binary_sha256:
-  amd64: "696e6afe7286e2dd2bcce7ddcf1bea32cecd504834b9ce30b4a349ce7e2ffc2e"
+  amd64: "ae014cd995470c5995aec9b05ac155ebd03f242b7cc746f37de322783814f94a"
 # Installed versions kept under /opt/gatus (the active one + N-1 for rollback).
 gatus_keep_versions: 2
 
@@ -30,7 +31,7 @@ gatus_default_interval: 60s
 gatus_dns_target: >-
   {{ (prometheus_scrape_addresses | default({})).net
   | default(hostvars['net'].ansible_host | default('')) }}
-gatus_pve_target: "{{ (prometheus_pve_targets | default([])) | first | default('10.10.10.1') }}"
+gatus_pve_target: "{{ (prometheus_pve_targets | default([]))[0] | default('') }}"
 
 # Each entry is one Gatus endpoint (raw Gatus syntax); "interval" is optional.
 # Override the whole list in host_vars to publish a different set.

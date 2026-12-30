@@ -9,6 +9,14 @@
     - ansible_facts['architecture'] is not defined
   tags: [always]
 
+- name: Require gatus_pve_target to be configured
+  ansible.builtin.assert:
+    that:
+      - gatus_pve_target | trim | length > 0
+    fail_msg: >-
+      gatus_pve_target is empty. Set gatus_pve_target (or prometheus_pve_targets)
+      in host_vars/mon/main.yml.
+
 - name: Gatus
   when: gatus_enabled | bool
   block:

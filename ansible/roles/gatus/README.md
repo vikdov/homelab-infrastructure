@@ -1,26 +1,28 @@
 # gatus role
 
-[Gatus](https://github.com/TwiN/gatus) status page and health checks on Debian, installed from a
-binary you build from the upstream tag, run as an unprivileged, sandboxed systemd service with a
-SQLite store. Built to be exposed publicly: every endpoint is forced to hide its hostname, URL,
-conditions and error text.
+[Gatus](https://github.com/TwiN/gatus) status page and health checks on Debian, extracted from the
+official upstream container image on the control node and deployed as a standalone, unprivileged,
+sandboxed systemd service with a SQLite store (no container runtime is installed on the target host).
+Built to be exposed publicly: every endpoint is forced to hide its hostname, URL, conditions and
+error text.
 
 Disabled by default (`gatus_enabled: false`); with `false` the role stops and disables an existing
 service. Tested on Debian 13 (trixie).
 
-## Why a local binary
+## Binary sourcing & verification
 
-Upstream Gatus publishes no release binaries (only source and container images), so the role does
-not download anything. You build the tag once, store the result next to the role and pin its
-sha256. The run fails if the file is missing or its hash differs, so what runs on the host is
-exactly what you built.
+Upstream Gatus publishes no standalone release binaries (only source archives and multi-arch
+container images). When `roles/gatus/files/gatus-<version>-linux-<arch>` is not already cached on
+the control node, `tasks/install.yml` extracts `/gatus` from `ghcr.io/twin/gatus:v<version>` using
+`docker` or `podman` on `localhost`, caches it in `roles/gatus/files/` (gitignored), and verifies its
+SHA-256 against `gatus_binary_sha256` before copying it to `/opt/gatus/<version>/gatus`.
+
+To compute the hash when bumping `gatus_version` (or adding `arm64`):
 
 ```bash
-git clone --depth 1 --branch v5.38.0 https://github.com/TwiN/gatus /tmp/gatus-src
-cd /tmp/gatus-src            # check go.mod for the minimum Go version
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o gatus .
-cp gatus <repo>/ansible/roles/gatus/files/gatus-5.38.0-linux-amd64
-sha256sum gatus              # -> gatus_binary_sha256.amd64
+cid=$(docker create --platform linux/amd64 ghcr.io/twin/gatus:v5.38.0)
+docker cp "$cid:/gatus" /tmp/gatus && docker rm "$cid" >/dev/null
+sha256sum /tmp/gatus && rm /tmp/gatus   # -> gatus_binary_sha256.amd64
 ```
 
 Use `GOARCH=arm64` and the `gatus-<version>-linux-arm64` name for arm64 hosts. Keeping the
@@ -34,7 +36,7 @@ control machine at run time.
 | `gatus_enabled`               | `false`                   | `false` stops and disables an existing service.                          |
 | `gatus_version`               | `5.38.0`                  | Selects `files/gatus-<version>-linux-<arch>` and `/opt/gatus/<version>`. |
 | `gatus_arch`                  | `auto`                    | `auto`, `amd64` or `arm64`.                                              |
-| `gatus_binary_sha256`         | amd64 entry               | Per-architecture sha256 of your build. Required.                         |
+| `gatus_binary_sha256`         | amd64 entry               | Per-architecture sha256 of the upstream binary. Required.                |
 | `gatus_keep_versions`         | `2`                       | Active version plus N-1 kept for rollback.                               |
 | `gatus_listen_ip`             | `ansible_host`            | Specific IPv4; `0.0.0.0` is refused.                                     |
 | `gatus_port`                  | `8080`                    |                                                                          |
@@ -112,23 +114,21 @@ On the Gatus host: `grep -c 'hide-url: true' /etc/gatus/config.yaml` equals the 
 
 ## Operations
 
-- **Upgrade / rollback:** build the new tag, add the file, update `gatus_version` and
-  `gatus_binary_sha256`, run the role. The symlink `/usr/local/bin/gatus` moves to the new version
-  and the service restarts. To roll back, set the old version again (it is kept while within
-  `gatus_keep_versions`); the old binary file must still be in `files/`.
-- **Rebuilt binary, same version:** change `gatus_binary_sha256`; the copy task replaces the file
-  and restarts the service.
-- **Data:** SQLite at `/var/lib/gatus/data.db` (owner `gatus`, 0750). Back it up if history matters.
-- **Hardening:** the unit drops all capabilities, denies W+X memory, hides other processes and
-  filters syscalls. After changing it run `systemd-analyze security gatus` and check
-  `journalctl -u gatus`.
-- **Check mode:** file and unit changes are previewed; the health probe is skipped.
+- **Upgrade / rollback:** update `gatus_version` and `gatus_binary_sha256`, then run the role.
+  The new binary is extracted from `ghcr.io/twin/gatus:v<version>` on the control node, the
+  symlink `/usr/local/bin/gatus` moves to the new version, and the service restarts. To roll back,
+  set the old version again (kept on the host while within `gatus_keep_versions`).
+- **Refreshed binary, same version:** delete `roles/gatus/files/gatus-<version>-linux-<arch>`,
+  update `gatus_binary_sha256` if needed, and re-run the role.
+- **Check mode:** on a fresh clone without a cached binary, `--check` skips extraction and fails
+  the local binary assertion; run once without `--check` (or extract the binary first).
 
 ## Troubleshooting
 
 | Symptom                                 | Check                                                                                            |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| "does not match gatus_binary_sha256"    | Rebuilt binary or wrong file; recompute `sha256sum` and update the variable.                     |
+| "Neither docker nor podman was found"   | Install `docker` or `podman` on the Ansible control node (or pre-populate `roles/gatus/files/`). |
+| "does not match gatus_binary_sha256"    | Stale cached file or wrong hash; remove `files/gatus-*` to re-extract and verify `sha256sum`.    |
 | Role refuses the `hide-*` settings      | `gatus_endpoint_ui` must keep all four flags true (public instances).                            |
 | Service fails right after start         | `journalctl -u gatus`; usually a bad endpoint (Gatus validates on start).                        |
 | SQLite or syscall errors in the journal | A syscall blocked by the filter; relax `SystemCallFilter` and re-run `systemd-analyze security`. |

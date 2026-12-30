@@ -2,7 +2,7 @@
 galaxy_info:
   author: vikdov
   role_name: gatus
-  description: Gatus status page and endpoint health checks (locally built release binary)
+  description: Gatus status page and endpoint health checks (upstream release binary, hardened systemd unit)
   license: MIT
   min_ansible_version: "2.16"
   platforms:
