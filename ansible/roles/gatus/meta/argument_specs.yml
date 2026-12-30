@@ -1,9 +1,11 @@
 ---
 argument_specs:
   main:
-    short_description: Gatus status page (locally built binary, hardened systemd unit)
+    short_description: Gatus status page (upstream binary extracted on control node, hardened systemd unit)
     description:
-      - Requires gathered facts when gatus_arch is auto.
+      - >-
+        Requires gathered facts when gatus_arch is auto, and docker or podman on the
+        control node if the binary is not yet cached.
     options:
       gatus_enabled:
         type: bool
@@ -12,7 +14,9 @@ argument_specs:
       gatus_version:
         type: str
         default: "5.38.0"
-        description: Exact Gatus release (no leading "v"); selects files/gatus-<version>-linux-<arch>.
+        description: >-
+          Exact Gatus release (no leading "v"); selects ghcr.io/twin/gatus:v<version>
+          and files/gatus-<version>-linux-<arch>.
       gatus_arch:
         type: str
         default: auto
@@ -20,7 +24,7 @@ argument_specs:
         description: Binary architecture; auto derives it from ansible_architecture.
       gatus_binary_sha256:
         type: dict
-        description: Expected sha256 of the local binary, keyed by architecture.
+        description: Expected sha256 of the cached binary extracted from ghcr.io/twin/gatus, keyed by architecture.
       gatus_keep_versions:
         type: int
         default: 2

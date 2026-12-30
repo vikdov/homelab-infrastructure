@@ -30,21 +30,60 @@
   loop_control:
     label: "{{ item.path }}"
 
-# Fail closed: the binary shipped to the host must be the one whose hash is pinned.
-- name: The local binary exists and matches the pinned checksum
+# Fail closed: cache the upstream binary on the control node if missing, then verify its hash.
+- name: Look for the cached binary
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/{{ gatus_binary_name }}"
+    get_checksum: false
+  delegate_to: localhost
+  become: false
   vars:
-    gatus_local_path: "{{ role_path }}/files/{{ gatus_binary_name }}"
+    ansible_become: false
+  register: gatus_cached
+
+- name: Extract the binary from the official image
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      rt="$(command -v docker || command -v podman || true)"
+      if [[ -z "$rt" ]]; then
+        echo "Neither docker nor podman was found on the control node." >&2
+        exit 1
+      fi
+      cid="$("$rt" create --platform "linux/{{ gatus_arch_effective }}" "ghcr.io/twin/gatus:v{{ gatus_version }}")"
+      trap '"$rt" rm "$cid" >/dev/null' EXIT
+      mkdir -p "{{ role_path }}/files"
+      "$rt" cp "$cid:/gatus" "{{ role_path }}/files/{{ gatus_binary_name }}.tmp"
+      mv "{{ role_path }}/files/{{ gatus_binary_name }}.tmp" "{{ role_path }}/files/{{ gatus_binary_name }}"
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_become: false
+  when: not gatus_cached.stat.exists
+  changed_when: true
+
+- name: Checksum the local binary
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/{{ gatus_binary_name }}"
+    checksum_algorithm: sha256
+    get_checksum: true
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_become: false
+  register: gatus_local_binary
+
+- name: The local binary exists and matches the pinned checksum
   ansible.builtin.assert:
     that:
-      - gatus_local_path is file
-      - >-
-        (lookup('ansible.builtin.file', gatus_local_path, rstrip=false) | hash('sha256'))
-        == (gatus_binary_sha256[gatus_arch_effective] | lower)
+      - gatus_local_binary.stat.exists
+      - gatus_local_binary.stat.checksum | default('') == (gatus_binary_sha256[gatus_arch_effective] | lower)
     fail_msg: >-
       roles/gatus/files/{{ gatus_binary_name }} is missing or does not match gatus_binary_sha256.
-      Build the upstream v{{ gatus_version }} tag again (see the role README) and update the checksum.
+      Remove the cached file so it is re-extracted from ghcr.io/twin/gatus:v{{ gatus_version }}
+      (or update gatus_binary_sha256 if bumping versions).
     quiet: true
-
 # Versioned directory + symlink: changing gatus_version upgrades, and a rollback is one variable.
 - name: Install the binary
   ansible.builtin.copy:
