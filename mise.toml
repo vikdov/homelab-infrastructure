@@ -10,17 +10,14 @@ gitleaks = "8.24.2"
 actionlint = "1.7.12"
 yamllint = "1.38.0"
 pre-commit = "4.6.2"
-# The Taskfile needs go-task >= 3.37. Pin an exact version once chosen
-# (see: mise ls-remote task). ansible-lint is NOT here: it is in the uv
-# dev dependency group so it shares one environment with ansible-core.
-task = "3"
+sops = "3.13.3"
+age = "1.4"
+# ansible-lint is NOT here: it is in the uv dev dependency group so it shares
+# one environment with ansible-core.
 
 [env]
-# Load the root .env (TF_VAR_*, PROXMOX_VE_*, ...) into every mise task/shell.
-_.file = ".env"
-# Put the uv-managed virtualenv on PATH (ansible-playbook, ansible-lint, ...).
-# The venv itself is created and populated by `mise run setup`.
 _.path = [".venv/bin"]
+ANSIBLE_CONFIG = "{{config_root}}/ansible/ansible.cfg"
 
 [tasks.setup]
 description = "Install Python dependencies and Ansible collections"
@@ -29,11 +26,56 @@ run = [
   "uv run ansible-galaxy collection install -r ansible/requirements.yml",
 ]
 
+[tasks.vars]
+description = "Run any command with the decrypted secrets: mise r vars <command> [args]"
+raw = true
+run = "scripts/with-secrets.sh"
+
+# ---- Terraform --------------------------------------------------------------
+[tasks.tf]
+description = "Terraform for a stage: mise r tf 02-workloads plan | apply | init"
+raw = true
+run = "scripts/tf"
+
+# ---- Ansible ----------------------------------------------------------------
+[tasks.inv]
+description = "Ansible inventory: mise r inv --graph | --host edge"
+raw = true
+run = "scripts/with-secrets.sh ansible-inventory"
+
+[tasks.dry]
+description = "Dry run with diffs: mise r dry ansible/playbooks/x.yml --limit edge"
+raw = true
+run = "scripts/with-secrets.sh ansible-playbook --check --diff"
+
+[tasks.playbook]
+description = "Run a playbook: mise r play ansible/playbooks/x.yml --limit edge"
+raw = true
+run = "scripts/with-secrets.sh ansible-playbook"
+
+[tasks.vm]
+description = "VM/LXC power: mise r vm status | up <stack> | down <stack> | only <stack>"
+raw = true
+run = "scripts/vm"
+
+# ---- Secrets ----------------------------------------------------------------
+[tasks.sops]
+description = "Edit an encrypted file in homelab-private: mise r sops env.sops.env"
+raw = true
+run = 'cd "${HOMELAB_PRIVATE_DIR:-{{config_root}}/../homelab-private}" && sops'
+
+# ---- Everything -------------------------------------------------------------
+[tasks.up]
+description = "Provision everything in order: mise r up --list | --from N | --yes"
+raw = true
+run = "scripts/up.sh"
+
+# ---- Quality ----------------------------------------------------------------
 [tasks.check]
+description = "pre-commit + validate all Terraform stages (takes no arguments)"
 env = { SKIP = "no-commit-to-branch" }
-description = "pre-commit on tracked + untracked (non-ignored) files"
-run = "scripts/check.sh"
+run = ["scripts/check.sh", "scripts/validate-tf-stages.sh"]
 
 [tasks.fmt]
-description = "Use built in terraform fmt to format all terraform files"
+description = "Format all Terraform files"
 run = "terraform fmt -recursive"
