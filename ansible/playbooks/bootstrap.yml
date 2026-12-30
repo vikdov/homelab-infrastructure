@@ -13,13 +13,13 @@
       ansible.builtin.assert:
         # default([]) avoids an UndefinedError so the custom fail_msg is shown instead.
         that: bootstrap_ansible_pubkeys | default([]) | length > 0
-        fail_msg: "Set bootstrap_ansible_pubkeys in inventory/group_vars/all/globals.yml"
+        fail_msg: "Set bootstrap_ansible_pubkeys in inventory/group_vars/all/site.yml"
         quiet: true
 
     - name: Preflight | management CIDRs are set
       ansible.builtin.assert:
         that: bootstrap_mgmt_cidrs | default([]) | length > 0
-        fail_msg: "Set bootstrap_mgmt_cidrs in inventory/group_vars/all/globals.yml"
+        fail_msg: "Set bootstrap_mgmt_cidrs in inventory/group_vars/all/site.yml"
         quiet: true
 
     - name: Preflight | every CIDR parses as an IP network

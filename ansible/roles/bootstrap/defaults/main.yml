@@ -9,7 +9,7 @@ bootstrap_ansible_user: ansible # same default as inventory connection.yml
 #   bootstrap_ansible_pubkeys:
 #     - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI..."
 #     - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQ..."
-# Real keys come from globals.yml (HOMELAB_SSH_PUBKEY_FILE); this default only documents the shape.
+# Real keys come from site.yml (HOMELAB_SSH_PUBKEY_FILE); this default only documents the shape.
 bootstrap_ansible_pubkeys: []
 
 bootstrap_sudoers_file: /etc/sudoers.d/ansible
